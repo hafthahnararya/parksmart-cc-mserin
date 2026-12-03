@@ -1,0 +1,16 @@
+{
+  "name": "parksmart-hardhat",
+  "version": "1.0.0",
+  "description": "ParkSmart: tamper-evident parking records (sensor -> SHA-256 -> Hardhat smart contract)",
+  "scripts": {
+    "node": "hardhat node",
+    "compile": "hardhat compile",
+    "deploy": "hardhat run scripts/deploy.js --network localhost",
+    "processor": "node processor.js",
+    "sim": "node sensorSim.js",
+    "verify": "node tools/verifyRecords.js",
+    "tamper": "node tools/tamper.js"
+  },
+  "dependencies": { "ethers": "5.7.2", "mqtt": "^5.10.1" },
+  "devDependencies": { "@nomiclabs/hardhat-ethers": "2.2.3", "hardhat": "^2.22.15" }
+}
