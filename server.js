@@ -13,7 +13,8 @@ const { canonical, sha256 } = require("./src/hash");
 const store = require("./src/store");
 
 const PORT = Number(process.env.PORT || 3000);
-const { BROKER_URL, LOT_ID, SUBSCRIBE_TOPIC, isSummaryTopic, normalizeReading, normalizeSummary } = require("./src/mqttConfig");
+const { BROKER_URL, SUBSCRIBE_TOPIC, parseTopic, normalizeReading, normalizeSummary } = require("./src/mqttConfig");
+const { publicLayout } = require("./src/lotLayout");
 const CONFIG_PATH = path.join(__dirname, "config", "contractInfo.json");
 const ETHERS_UMD = path.join(__dirname, "node_modules", "ethers", "dist", "ethers.umd.min.js");
 
@@ -94,23 +95,22 @@ app.post("/rpc", (req, res) => {
 
 // ---------- MQTT cache (in memory) ----------
 // The server is an MQTT subscriber on the same topic as subscriber.js, so the web UI shows the same data.
-const slots = {};          // slotId -> latest reading
-const history = [];        // last 30 readings (all slots)
-const HISTORY_MAX = 30;
-let summary = null;        // latest <lot>/summary message
+const MAX_SLOTS = 2000;    // the public broker lets anyone publish: cap what we keep
+const slots = new Map();   // "<lotId>/<slotId>" -> latest reading
+const summaries = {};      // lotId -> latest <lotId>/summary message
+const history = [];        // last readings (all lots)
+const HISTORY_MAX = 150;
 let latest = null;
 let latestAt = null;       // ms since epoch
 let mqttConnected = false;
 
-function acceptReading(raw) {
-  const reading = normalizeReading(raw);
-  if (!reading) return false;
+function acceptReading(reading) {
+  if (!slots.has(reading.key) && slots.size >= MAX_SLOTS) return;
   latest = reading;
   latestAt = Date.now();
-  slots[reading.slotId] = reading;
+  slots.set(reading.key, reading);
   history.push(reading);
   while (history.length > HISTORY_MAX) history.shift();
-  return true;
 }
 
 const mqttClient = mqtt.connect(BROKER_URL, { connectTimeout: 10_000, reconnectPeriod: 2_000 });
@@ -122,13 +122,16 @@ mqttClient.on("connect", () => {
   );
 });
 mqttClient.on("message", (topic, message) => {
+  const where = parseTopic(topic);
+  if (!where) return;
   let data;
   try { data = JSON.parse(message.toString()); } catch (_) { return; } // ignore invalid payloads
-  if (isSummaryTopic(topic)) {
-    const s = normalizeSummary(data);
-    if (s) summary = s;
+  if (where.kind === "summary") {
+    const s = normalizeSummary(data, where);
+    if (s && (summaries[s.lotId] || Object.keys(summaries).length < 50)) summaries[s.lotId] = s;
   } else {
-    acceptReading(data);
+    const r = normalizeReading(data, where);
+    if (r) acceptReading(r);
   }
 });
 mqttClient.on("close", () => { mqttConnected = false; });
@@ -137,14 +140,14 @@ mqttClient.on("error", (err) => console.error("Server MQTT error:", err.message)
 
 app.get("/latest-sensor", (req, res) => {
   res.json({
-    lotId: LOT_ID,
     topic: SUBSCRIBE_TOPIC,
+    layout: publicLayout(),   // lot / floor names; lots seen on MQTT but not in the layout still appear
     latest,
-    summary,
+    summaries,
     updatedAt: latestAt ? new Date(latestAt).toISOString() : null,
     ageMs: latestAt ? Date.now() - latestAt : null,
     mqttConnected,
-    slots: Object.values(slots).sort((a, b) => a.slotId.localeCompare(b.slotId, undefined, { numeric: true })),
+    slots: Array.from(slots.values()).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true })),
   });
 });
 
@@ -158,7 +161,7 @@ app.get("/verify", async (req, res) => {
     if ((await provider.getCode(contract.address)) === "0x") {
       return res.status(409).json({ error: "No contract at " + contract.address + " (redeploy after restarting the node)" });
     }
-    const rows = store.load().slice(-50);
+    const rows = store.load().slice(-100);
     const results = [];
     for (const row of rows) {
       let ok = false;

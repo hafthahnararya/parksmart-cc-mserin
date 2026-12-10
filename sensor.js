@@ -1,51 +1,85 @@
-// Simulated HC-SR04 ceiling sensors for one parking lot.
-// Every INTERVAL_MS each slot publishes its reading, then the lot publishes a summary.
+// Simulated parking sensors for every lot, floor and section in src/lotLayout.js.
+// Every INTERVAL_MS: slots whose status changed publish a reading, each lot publishes a summary,
+// and every FULL_EVERY ticks all slots publish (a heartbeat, so battery and distance stay fresh).
 const mqtt = require("mqtt");
-const { BROKER_URL, LOT_ID, LOT_TOPIC } = require("./src/mqttConfig");
+const { BROKER_URL, BASE_TOPIC, slotTopic, summaryTopic } = require("./src/mqttConfig");
+const { LOTS, slotIdFor } = require("./src/lotLayout");
 
-const SLOT_COUNT = Number(process.env.SLOT_COUNT || 6);
 const INTERVAL_MS = Number(process.env.INTERVAL_MS || 5000);
-
-const slots = Array.from({ length: SLOT_COUNT }, (_, i) => ({
-  slotId: `A${i + 1}`,
-  occupied: Math.random() < 0.5,
-  batteryPct: 100,
-}));
+const CHANGE_RATE = Number(process.env.CHANGE_RATE || 0.1); // chance per slot per tick that a car arrives/leaves
+const FULL_EVERY = 6;
 
 const rand = (min, max) => Math.round(min + Math.random() * (max - min));
+
+// Build the simulated state: lot -> zone -> slots
+const sim = LOTS.map((lot) => ({
+  lotId: lot.lotId,
+  zones: lot.zones.map((z) => ({
+    zoneId: z.zoneId,
+    busy: z.busy,
+    slots: Array.from({ length: z.slots }, (_, i) => ({
+      slotId: slotIdFor(z.zoneId, i + 1),
+      occupied: Math.random() < z.busy,
+      batteryPct: rand(70, 100),
+      changed: true,
+    })),
+  })),
+}));
+
 const client = mqtt.connect(BROKER_URL);
+let tick = 0;
+
+function publishSlot(lotId, zoneId, slot) {
+  const data = {
+    lotId, zoneId,
+    slotId: slot.slotId,
+    occupied: slot.occupied,
+    distanceCm: slot.occupied ? rand(10, 60) : rand(150, 300), // ceiling sensor: car present = shorter distance
+    batteryPct: slot.batteryPct,
+    timestamp: new Date().toISOString(),
+  };
+  // retain: new subscribers instantly get the latest status of every slot
+  client.publish(slotTopic(lotId, zoneId, slot.slotId), JSON.stringify(data), { retain: true });
+}
 
 client.on("connect", () => {
-  console.log("Sensor connected to", BROKER_URL, "| publishing to", LOT_TOPIC + "/#");
+  const total = sim.reduce((n, l) => n + l.zones.reduce((m, z) => m + z.slots.length, 0), 0);
+  console.log(`Sensors connected to ${BROKER_URL} | ${sim.length} lots, ${total} slots | ${BASE_TOPIC}/#`);
 
-  setInterval(() => {
-    slots.forEach((slot) => {
-      if (Math.random() < 0.15) slot.occupied = !slot.occupied; // 15% chance a car arrives or leaves
-      slot.batteryPct = Math.max(0, +(slot.batteryPct - 0.05).toFixed(2));
+  const step = () => {
+    const full = tick % FULL_EVERY === 0;
+    let sent = 0;
+    sim.forEach((lot) => {
+      lot.zones.forEach((zone) => {
+        zone.slots.forEach((slot) => {
+          // drift toward the zone's typical occupancy, so busy floors stay busy
+          const p = slot.occupied ? CHANGE_RATE * (1 - zone.busy) * 2 : CHANGE_RATE * zone.busy * 2;
+          if (Math.random() < p) { slot.occupied = !slot.occupied; slot.changed = true; }
+          slot.batteryPct = Math.max(0, +(slot.batteryPct - 0.01).toFixed(2));
+          if (slot.changed || full) { publishSlot(lot.lotId, zone.zoneId, slot); slot.changed = false; sent++; }
+        });
+      });
 
-      const data = {
-        lotId: LOT_ID,
-        slotId: slot.slotId,
-        occupied: slot.occupied,
-        distanceCm: slot.occupied ? rand(10, 60) : rand(150, 300), // car present = shorter distance
-        batteryPct: slot.batteryPct,
-        timestamp: new Date().toISOString(),
-      };
-      // retain: new subscribers instantly get the latest status of every slot
-      client.publish(`${LOT_TOPIC}/${slot.slotId}`, JSON.stringify(data), { retain: true });
+      const zones = lot.zones.map((z) => {
+        const occ = z.slots.filter((s) => s.occupied).length;
+        return { zoneId: z.zoneId, totalSlots: z.slots.length, occupiedCount: occ, availableCount: z.slots.length - occ };
+      });
+      const totalSlots = zones.reduce((n, z) => n + z.totalSlots, 0);
+      const occupiedCount = zones.reduce((n, z) => n + z.occupiedCount, 0);
+      const summary = { lotId: lot.lotId, totalSlots, occupiedCount, availableCount: totalSlots - occupiedCount, zones, timestamp: new Date().toISOString() };
+      client.publish(summaryTopic(lot.lotId), JSON.stringify(summary), { retain: true });
     });
+    const line = sim.map((l) => {
+      const t = l.zones.reduce((n, z) => n + z.slots.length, 0);
+      const f = l.zones.reduce((n, z) => n + z.slots.filter((s) => !s.occupied).length, 0);
+      return `${l.lotId} ${f}/${t} free`;
+    }).join(" | ");
+    console.log(`[${new Date().toLocaleTimeString()}] ${full ? "full refresh" : "changes"}: ${sent} readings | ${line}`);
+    tick++;
+  };
 
-    const occupiedCount = slots.filter((s) => s.occupied).length;
-    const summary = {
-      lotId: LOT_ID,
-      totalSlots: SLOT_COUNT,
-      occupiedCount,
-      availableCount: SLOT_COUNT - occupiedCount,
-      timestamp: new Date().toISOString(),
-    };
-    client.publish(`${LOT_TOPIC}/summary`, JSON.stringify(summary), { retain: true });
-    console.log(`[${new Date().toLocaleTimeString()}] Sent ${SLOT_COUNT} slot updates | ${summary.availableCount} free of ${SLOT_COUNT}`);
-  }, INTERVAL_MS);
+  step();
+  setInterval(step, INTERVAL_MS);
 });
 
 client.on("error", (err) => console.error("MQTT error:", err.message));
