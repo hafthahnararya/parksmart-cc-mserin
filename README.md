@@ -9,17 +9,23 @@ Verification proves a record was not changed after saving. It does not prove the
 
 ## Data flow
 
-    sensor.js ──MQTT──► parksmart/ata2026/lot-A/#
+    sensor.js ──MQTT──► parksmart/ata2026/#
                           ├─► subscriber.js   terminal view
                           ├─► server.js       web dashboard  http://localhost:3000
                           └─► processor.js    SHA-256 ──► ParkingData contract (Hardhat)
+
+The simulation covers 3 locations with floors or street sections (102 spots), defined in `src/lotLayout.js`:
+BINUS Anggrek (Basement 1-3), Mall Taman Anggrek (P1, P2, Rooftop) and Jl. Kebon Jeruk Raya (North / South section).
+Add a lot or a floor there and every part (sensor, subscriber, dashboard, processor) picks it up.
 
 Topics (settings in `src/mqttConfig.js`):
 
 | Topic | Payload |
 |---|---|
-| `parksmart/ata2026/lot-A/<slotId>` | `{ lotId, slotId, occupied, distanceCm, batteryPct, timestamp }` |
-| `parksmart/ata2026/lot-A/summary`  | `{ lotId, totalSlots, occupiedCount, availableCount, timestamp }` |
+| `parksmart/ata2026/<lotId>/<zoneId>/<slotId>` | `{ lotId, zoneId, slotId, occupied, distanceCm, batteryPct, timestamp }` |
+| `parksmart/ata2026/<lotId>/summary`           | `{ lotId, totalSlots, occupiedCount, availableCount, zones, timestamp }` |
+
+On-chain, a spot is identified as `<lotId>/<slotId>`, for example `lot-A/B1-07`.
 
 The default broker (HiveMQ) is public. To use your own topic, set the same `BASE_TOPIC` for every process,
 for example `BASE_TOPIC=parksmart/myteam` (PowerShell: `$env:BASE_TOPIC="parksmart/myteam"`).
@@ -31,19 +37,23 @@ for example `BASE_TOPIC=parksmart/myteam` (PowerShell: `$env:BASE_TOPIC="parksma
 ## Run (one terminal each)
     npm run node         # 1. local Hardhat chain (keep running)
     npm run deploy       # 2. deploy the contract (writes config/contractInfo.json)
-    npm run sensor       # 3. simulated sensors for 6 slots
+    npm run sensor       # 3. simulated sensors for every lot and floor
     npm run processor    # 4. relay: MQTT -> SHA-256 -> on-chain
     npm run dashboard    # 5. web dashboard at http://localhost:3000
-    npm run subscriber   # (optional) the same live data in the terminal
+    npm run subscriber   # (optional) the same live data in the terminal, per floor
+    node subscriber.js lot-A   # (optional) every spot of one lot
 
 Restarting `npm run node` resets the chain, so run `npm run deploy` again.
 The processor stores a reading only when a slot changes status; set `STORE_ALL=1` to store every reading.
 
 ## Dashboard
-- Parking slots: free/occupied per slot, distance and battery, plus the lot summary
-- Latest sensor reading and MQTT connection status (green dot = data in the last 10 s)
-- Distance chart of the last 30 readings
-- On-chain records with an integrity check against the off-chain copy
+Written so someone without a tech background can read it, with a short "How to read this page" at the top.
+- Locations: an "All lots" overview (free spots per location and floor), or one lot with every spot, floor by floor
+- What just happened: cars arriving and leaving, records saved to the log, and warnings when a record was edited
+- How busy is it: the share of spots in use over time, for the selected location
+- Latest sensor message, explained in one sentence
+- Tamper-proof log (on-chain records) and the change check (off-chain record vs on-chain hash)
+- Technical details (MQTT topic, contract, block) are folded away at the bottom
 
 ## Verify and demo tampering
     node tools/verifyCountAndLast.js   # count + last on-chain record

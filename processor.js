@@ -3,12 +3,12 @@ const mqtt = require("mqtt");
 const { getParkingContract } = require("./src/contractClient");
 const { canonical, sha256 } = require("./src/hash");
 const store = require("./src/store");
-const { BROKER_URL, SUBSCRIBE_TOPIC, isSummaryTopic, normalizeReading } = require("./src/mqttConfig");
+const { BROKER_URL, SUBSCRIBE_TOPIC, parseTopic, normalizeReading } = require("./src/mqttConfig");
 
 // Only store a reading when a slot's status changes (car arrives / leaves).
 // Every reading would be 6 transactions every 5 s, mostly repeats. Set STORE_ALL=1 to store all of them.
 const STORE_ALL = process.env.STORE_ALL === "1";
-const lastStatus = {}; // slotId -> "free" | "taken"
+const lastStatus = {}; // "<lotId>/<slotId>" -> "free" | "taken"
 
 const client = mqtt.connect(BROKER_URL, { connectTimeout: 10_000, reconnectPeriod: 2_000 });
 
@@ -38,14 +38,16 @@ client.on("connect", () => {
 });
 
 client.on("message", (topic, message) => {
-  if (isSummaryTopic(topic)) return; // only per-slot readings go on-chain
+  const where = parseTopic(topic);
+  if (!where || where.kind !== "slot") return; // only per-slot readings go on-chain
   try {
-    const reading = normalizeReading(JSON.parse(message.toString()));
+    const reading = normalizeReading(JSON.parse(message.toString()), where);
     if (!reading) throw new Error("invalid reading");
-    if (!STORE_ALL && lastStatus[reading.slotId] === reading.status) return;
-    lastStatus[reading.slotId] = reading.status;
+    if (!STORE_ALL && lastStatus[reading.key] === reading.status) return;
+    lastStatus[reading.key] = reading.status;
+    // slotId on-chain is the global key "<lotId>/<slotId>", e.g. "lot-A/B1-07"
     const record = {
-      slotId: reading.slotId,
+      slotId: reading.key,
       status: reading.status,
       distanceCm: reading.distanceCm,
       timestamp: reading.timestamp,
