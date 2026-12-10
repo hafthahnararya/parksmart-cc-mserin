@@ -3,9 +3,12 @@ const mqtt = require("mqtt");
 const { getParkingContract } = require("./src/contractClient");
 const { canonical, sha256 } = require("./src/hash");
 const store = require("./src/store");
+const { BROKER_URL, SUBSCRIBE_TOPIC, parseTopic, normalizeReading } = require("./src/mqttConfig");
 
-const BROKER_URL = process.env.BROKER_URL || "mqtt://broker.hivemq.com";
-const TOPIC = process.env.TOPIC || "parksmart/lot-a/slots"; // change to something unique to your team
+// Only store a reading when a slot's status changes (car arrives / leaves).
+// Every reading would be 6 transactions every 5 s, mostly repeats. Set STORE_ALL=1 to store all of them.
+const STORE_ALL = process.env.STORE_ALL === "1";
+const lastStatus = {}; // "<lotId>/<slotId>" -> "free" | "taken"
 
 const client = mqtt.connect(BROKER_URL, { connectTimeout: 10_000, reconnectPeriod: 2_000 });
 
@@ -30,18 +33,24 @@ async function storeOnChain(record, hash) {
 
 client.on("connect", () => {
   console.log("Relay connected to", BROKER_URL);
-  client.subscribe(TOPIC, (err) => (err ? console.error("Subscribe error:", err.message) : console.log("Listening on", TOPIC)));
+  client.subscribe(SUBSCRIBE_TOPIC, (err) =>
+    err ? console.error("Subscribe error:", err.message) : console.log("Listening on", SUBSCRIBE_TOPIC));
 });
 
-client.on("message", (_topic, message) => {
+client.on("message", (topic, message) => {
+  const where = parseTopic(topic);
+  if (!where || where.kind !== "slot") return; // only per-slot readings go on-chain
   try {
-    const data = JSON.parse(message.toString());
-    if (!data.slotId || !["free", "taken"].includes(data.status)) throw new Error("invalid reading");
+    const reading = normalizeReading(JSON.parse(message.toString()), where);
+    if (!reading) throw new Error("invalid reading");
+    if (!STORE_ALL && lastStatus[reading.key] === reading.status) return;
+    lastStatus[reading.key] = reading.status;
+    // slotId on-chain is the global key "<lotId>/<slotId>", e.g. "lot-A/B1-07"
     const record = {
-      slotId: data.slotId,
-      status: data.status,
-      distanceCm: Number(data.distanceCm),
-      timestamp: data.timestamp || new Date().toISOString(),
+      slotId: reading.key,
+      status: reading.status,
+      distanceCm: reading.distanceCm,
+      timestamp: reading.timestamp,
     };
     const hash = sha256(canonical(record));
     enqueueTx(() => storeOnChain(record, hash));

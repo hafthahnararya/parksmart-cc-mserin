@@ -1,40 +1,68 @@
-# ParkSmart - Hardhat part
+# ParkSmart
 
-Tamper-evident parking records. A sensor reading is hashed (SHA-256), the full record is kept off-chain
-(`data/records.json`), and only the hash is stored on a local Hardhat chain. The verifier recomputes the hash
-and flags any record that was edited after saving.
+Smart parking with tamper-evident records. Simulated ultrasonic sensors publish each slot's status over MQTT.
+A subscriber shows the lot live (in the terminal and in a web dashboard), and a relay hashes each reading
+(SHA-256), keeps the full record off-chain (`data/records.json`) and stores only the hash on a local Hardhat chain.
+The verifier recomputes the hashes and flags any record that was edited after saving.
 
 Verification proves a record was not changed after saving. It does not prove the sensor read the slot correctly.
 
+## Data flow
+
+    sensor.js ──MQTT──► parksmart/ata2026/#
+                          ├─► subscriber.js   terminal view
+                          ├─► server.js       web dashboard  http://localhost:3000
+                          └─► processor.js    SHA-256 ──► ParkingData contract (Hardhat)
+
+The simulation covers 3 locations with floors or street sections (102 spots), defined in `src/lotLayout.js`:
+BINUS Anggrek (Basement 1-3), Mall Taman Anggrek (P1, P2, Rooftop) and Jl. Kebon Jeruk Raya (North / South section).
+Add a lot or a floor there and every part (sensor, subscriber, dashboard, processor) picks it up.
+
+Topics (settings in `src/mqttConfig.js`):
+
+| Topic | Payload |
+|---|---|
+| `parksmart/ata2026/<lotId>/<zoneId>/<slotId>` | `{ lotId, zoneId, slotId, occupied, distanceCm, batteryPct, timestamp }` |
+| `parksmart/ata2026/<lotId>/summary`           | `{ lotId, totalSlots, occupiedCount, availableCount, zones, timestamp }` |
+
+On-chain, a spot is identified as `<lotId>/<slotId>`, for example `lot-A/B1-07`.
+
+The default broker (HiveMQ) is public. To use your own topic, set the same `BASE_TOPIC` for every process,
+for example `BASE_TOPIC=parksmart/myteam` (PowerShell: `$env:BASE_TOPIC="parksmart/myteam"`).
+
 ## Setup
     npm i
+    npm run compile
 
-## Run (4 terminals)
-    npm run node        # 1. local Hardhat chain
-    npm run compile     # 2. compile, then deploy (auto-updates config/contractInfo.json)
-    npm run deploy
-    npm run processor   # 3. relay: MQTT -> hash -> store on-chain
-    npm run sim         # 4. simulated HC-SR04 sensors for 10 slots
+## Run (one terminal each)
+    npm run node         # 1. local Hardhat chain (keep running)
+    npm run deploy       # 2. deploy the contract (writes config/contractInfo.json)
+    npm run sensor       # 3. simulated sensors for every lot and floor
+    npm run processor    # 4. relay: MQTT -> SHA-256 -> on-chain
+    npm run dashboard    # 5. web dashboard at http://localhost:3000
+    npm run subscriber   # (optional) the same live data in the terminal, per floor
+    node subscriber.js lot-A   # (optional) every spot of one lot
 
 Restarting `npm run node` resets the chain, so run `npm run deploy` again.
-The default MQTT topic is public (HiveMQ). Set your own with `TOPIC=your/unique/topic` for both processor and sim.
+The processor stores a reading only when a slot changes status; set `STORE_ALL=1` to store every reading.
+
+## Dashboard
+Written so someone without a tech background can read it, with a short "How to read this page" at the top.
+- Locations: an "All lots" overview (free spots per location and floor), or one lot with every spot, floor by floor
+- What just happened: cars arriving and leaving, records saved to the log, and warnings when a record was edited
+- How busy is it: the share of spots in use over time, for the selected location
+- Latest sensor message, explained in one sentence
+- Tamper-proof log (on-chain records) and the change check (off-chain record vs on-chain hash)
+- Technical details (MQTT topic, contract, block) are folded away at the bottom
 
 ## Verify and demo tampering
     node tools/verifyCountAndLast.js   # count + last on-chain record
     npm run verify                     # Verified N/N
     npm run tamper                     # edit a saved record
-    npm run verify                     # TAMPER ALERT for that record
+    npm run verify                     # TAMPER ALERT for that record (also shown in the dashboard)
 
 ## Layout
 - `contracts/ParkingData.sol` - `storeData(string,string)`, `getCount()`, `getRecord(uint256)`
 - `scripts/deploy.js` - deploys and writes the address to `config/contractInfo.json`
-- `processor.js` - relay service; `sensorSim.js` - sensor simulator
-- `src/` - contract client, hashing, off-chain store; `tools/` - verifiers
-
-## Push to GitHub
-    git init
-    git add .
-    git commit -m "ParkSmart Hardhat: contract, relay, verifier"
-    git branch -M main
-    git remote add origin https://github.com/<username>/<repo>.git
-    git push -u origin main
+- `sensor.js` - sensor simulator; `subscriber.js` - terminal view; `processor.js` - relay; `server.js` + `public/` - dashboard
+- `src/` - shared MQTT config, contract client, hashing, off-chain store; `tools/` - verifiers
