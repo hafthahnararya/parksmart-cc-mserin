@@ -2,7 +2,7 @@
 //  - serves public/ (the UI) and the ethers v5 browser build
 //  - /contract-ui.json : address + ABI for the UI
 //  - /rpc              : READ-ONLY proxy to the local Hardhat node (avoids browser CORS issues)
-//  - /latest-sensor, /sensor-history : cache of the MQTT readings
+//  - /latest-sensor, /sensor-history : cache of the MQTT readings (same topic as subscriber.js)
 //  - /verify           : recompute SHA-256 of data/records.json and compare with the chain
 const express = require("express");
 const path = require("path");
@@ -13,8 +13,7 @@ const { canonical, sha256 } = require("./src/hash");
 const store = require("./src/store");
 
 const PORT = Number(process.env.PORT || 3000);
-const BROKER_URL = process.env.BROKER_URL || "mqtt://broker.hivemq.com";
-const TOPIC = process.env.TOPIC || "parksmart/lot-a/slots"; // must match processor.js / sensorSim.js
+const { BROKER_URL, LOT_ID, SUBSCRIBE_TOPIC, isSummaryTopic, normalizeReading, normalizeSummary } = require("./src/mqttConfig");
 const CONFIG_PATH = path.join(__dirname, "config", "contractInfo.json");
 const ETHERS_UMD = path.join(__dirname, "node_modules", "ethers", "dist", "ethers.umd.min.js");
 
@@ -94,25 +93,18 @@ app.post("/rpc", (req, res) => {
 });
 
 // ---------- MQTT cache (in memory) ----------
+// The server is an MQTT subscriber on the same topic as subscriber.js, so the web UI shows the same data.
 const slots = {};          // slotId -> latest reading
-const history = [];        // last 20 readings (all slots)
-const HISTORY_MAX = 20;
+const history = [];        // last 30 readings (all slots)
+const HISTORY_MAX = 30;
+let summary = null;        // latest <lot>/summary message
 let latest = null;
 let latestAt = null;       // ms since epoch
 let mqttConnected = false;
 
 function acceptReading(raw) {
-  if (!raw || typeof raw !== "object") return false;
-  // The public broker lets anyone publish: validate strictly.
-  if (typeof raw.slotId !== "string" || !/^[A-Za-z0-9_-]{1,20}$/.test(raw.slotId)) return false;
-  if (raw.status !== "free" && raw.status !== "taken") return false;
-  const dist = Number(raw.distanceCm);
-  const reading = {
-    slotId: raw.slotId,
-    status: raw.status,
-    distanceCm: Number.isFinite(dist) ? dist : null,
-    timestamp: typeof raw.timestamp === "string" ? raw.timestamp : new Date().toISOString(),
-  };
+  const reading = normalizeReading(raw);
+  if (!reading) return false;
   latest = reading;
   latestAt = Date.now();
   slots[reading.slotId] = reading;
@@ -125,12 +117,19 @@ const mqttClient = mqtt.connect(BROKER_URL, { connectTimeout: 10_000, reconnectP
 mqttClient.on("connect", () => {
   mqttConnected = true;
   console.log("Server connected to MQTT:", BROKER_URL);
-  mqttClient.subscribe(TOPIC, (err) =>
-    err ? console.error("Server MQTT subscribe error:", err.message) : console.log("Server listening on", TOPIC)
+  mqttClient.subscribe(SUBSCRIBE_TOPIC, (err) =>
+    err ? console.error("Server MQTT subscribe error:", err.message) : console.log("Server listening on", SUBSCRIBE_TOPIC)
   );
 });
-mqttClient.on("message", (_topic, message) => {
-  try { acceptReading(JSON.parse(message.toString())); } catch (_) { /* ignore invalid payloads */ }
+mqttClient.on("message", (topic, message) => {
+  let data;
+  try { data = JSON.parse(message.toString()); } catch (_) { return; } // ignore invalid payloads
+  if (isSummaryTopic(topic)) {
+    const s = normalizeSummary(data);
+    if (s) summary = s;
+  } else {
+    acceptReading(data);
+  }
 });
 mqttClient.on("close", () => { mqttConnected = false; });
 mqttClient.on("reconnect", () => console.log("Server reconnecting MQTT..."));
@@ -138,11 +137,14 @@ mqttClient.on("error", (err) => console.error("Server MQTT error:", err.message)
 
 app.get("/latest-sensor", (req, res) => {
   res.json({
+    lotId: LOT_ID,
+    topic: SUBSCRIBE_TOPIC,
     latest,
+    summary,
     updatedAt: latestAt ? new Date(latestAt).toISOString() : null,
     ageMs: latestAt ? Date.now() - latestAt : null,
     mqttConnected,
-    slots: Object.values(slots).sort((a, b) => a.slotId.localeCompare(b.slotId)),
+    slots: Object.values(slots).sort((a, b) => a.slotId.localeCompare(b.slotId, undefined, { numeric: true })),
   });
 });
 
