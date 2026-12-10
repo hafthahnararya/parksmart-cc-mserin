@@ -3,7 +3,7 @@
 // `busy` is the typical share of slots taken, so each lot looks different on the dashboard.
 const LOTS = [
   {
-    lotId: "lot-A", name: "BINUS Anggrek", type: "Basement building",
+    lotId: "anggrek", name: "BINUS Anggrek", type: "Basement building",
     zones: [
       { zoneId: "B1", name: "Basement 1", slots: 16, busy: 0.85 },
       { zoneId: "B2", name: "Basement 2", slots: 16, busy: 0.6 },
@@ -11,18 +11,18 @@ const LOTS = [
     ],
   },
   {
-    lotId: "lot-B", name: "Mall Taman Anggrek", type: "Multi-storey",
+    lotId: "bekasi", name: "BINUS Bekasi", type: "Open-air lot",
+    zones: [
+      { zoneId: "F", name: "Front lot", slots: 14, busy: 0.75 },
+      { zoneId: "R", name: "Rear lot", slots: 12, busy: 0.4 },
+    ],
+  },
+  {
+    lotId: "alam-sutera", name: "BINUS Alam Sutera", type: "Multi-storey",
     zones: [
       { zoneId: "P1", name: "Level P1", slots: 14, busy: 0.7 },
       { zoneId: "P2", name: "Level P2", slots: 14, busy: 0.5 },
       { zoneId: "RT", name: "Rooftop", slots: 10, busy: 0.2 },
-    ],
-  },
-  {
-    lotId: "lot-C", name: "Jl. Kebon Jeruk Raya", type: "On-street",
-    zones: [
-      { zoneId: "N", name: "North section", slots: 10, busy: 0.75 },
-      { zoneId: "S", name: "South section", slots: 10, busy: 0.55 },
     ],
   },
 ];

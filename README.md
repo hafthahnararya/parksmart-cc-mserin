@@ -14,8 +14,9 @@ Verification proves a record was not changed after saving. It does not prove the
                           ├─► server.js       web dashboard  http://localhost:3000
                           └─► processor.js    SHA-256 ──► ParkingData contract (Hardhat)
 
-The simulation covers 3 locations with floors or street sections (102 spots), defined in `src/lotLayout.js`:
-BINUS Anggrek (Basement 1-3), Mall Taman Anggrek (P1, P2, Rooftop) and Jl. Kebon Jeruk Raya (North / South section).
+The simulation covers 3 BINUS campuses with floors or lot sections (108 spots), defined in `src/lotLayout.js`:
+BINUS Anggrek (Basement 1-3), BINUS Bekasi (Front / Rear lot) and BINUS Alam Sutera (Level P1, P2, Rooftop).
+The floor layouts and spot counts are simulated, not the campuses' real parking.
 Add a lot or a floor there and every part (sensor, subscriber, dashboard, processor) picks it up.
 
 Topics (settings in `src/mqttConfig.js`):
@@ -25,7 +26,7 @@ Topics (settings in `src/mqttConfig.js`):
 | `parksmart/ata2026/<lotId>/<zoneId>/<slotId>` | `{ lotId, zoneId, slotId, occupied, distanceCm, batteryPct, timestamp }` |
 | `parksmart/ata2026/<lotId>/summary`           | `{ lotId, totalSlots, occupiedCount, availableCount, zones, timestamp }` |
 
-On-chain, a spot is identified as `<lotId>/<slotId>`, for example `lot-A/B1-07`.
+On-chain, a spot is identified as `<lotId>/<slotId>`, for example `anggrek/B1-07`.
 
 The default broker (HiveMQ) is public. To use your own topic, set the same `BASE_TOPIC` for every process,
 for example `BASE_TOPIC=parksmart/myteam` (PowerShell: `$env:BASE_TOPIC="parksmart/myteam"`).
@@ -41,7 +42,7 @@ for example `BASE_TOPIC=parksmart/myteam` (PowerShell: `$env:BASE_TOPIC="parksma
     npm run processor    # 4. relay: MQTT -> SHA-256 -> on-chain
     npm run dashboard    # 5. web dashboard at http://localhost:3000
     npm run subscriber   # (optional) the same live data in the terminal, per floor
-    node subscriber.js lot-A   # (optional) every spot of one lot
+    node subscriber.js anggrek # (optional) every spot of one lot
 
 Restarting `npm run node` resets the chain, so run `npm run deploy` again.
 The processor stores a reading only when a slot changes status; set `STORE_ALL=1` to store every reading.

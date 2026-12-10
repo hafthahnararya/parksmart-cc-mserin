@@ -1,6 +1,6 @@
 // Terminal view of every lot: same topic and same data as the web dashboard (server.js).
 //   node subscriber.js            one line per floor/section of every lot
-//   node subscriber.js lot-A      plus every slot of that lot
+//   node subscriber.js anggrek    plus every slot of that lot
 const mqtt = require("mqtt");
 const { BROKER_URL, SUBSCRIBE_TOPIC, parseTopic, normalizeReading } = require("./src/mqttConfig");
 const { publicLayout } = require("./src/lotLayout");
@@ -50,7 +50,7 @@ function draw() {
       });
     }
   });
-  console.log(`\n${DIM}Last update: ${new Date().toLocaleTimeString()}${DETAIL_LOT ? "" : "  ·  node subscriber.js lot-A  shows every slot of a lot"}${RESET}`);
+  console.log(`\n${DIM}Last update: ${new Date().toLocaleTimeString()}${DETAIL_LOT ? "" : "  ·  node subscriber.js anggrek  shows every slot of a lot"}${RESET}`);
 }
 
 const client = mqtt.connect(BROKER_URL);

@@ -45,7 +45,7 @@ client.on("message", (topic, message) => {
     if (!reading) throw new Error("invalid reading");
     if (!STORE_ALL && lastStatus[reading.key] === reading.status) return;
     lastStatus[reading.key] = reading.status;
-    // slotId on-chain is the global key "<lotId>/<slotId>", e.g. "lot-A/B1-07"
+    // slotId on-chain is the global key "<lotId>/<slotId>", e.g. "anggrek/B1-07"
     const record = {
       slotId: reading.key,
       status: reading.status,

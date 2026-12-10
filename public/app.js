@@ -1,6 +1,6 @@
 // ParkSmart dashboard (plain JS, no framework, no external CDN).
 // Sensor side: polls the server's MQTT subscriber cache. Chain side: reads the contract through the read-only /rpc proxy.
-// Scope: "All lots" overview, or one lot with its floors / sections (remembered in the URL hash, e.g. #lot-A).
+// Scope: "All lots" overview, or one lot with its floors / sections (remembered in the URL hash, e.g. #anggrek).
 (function () {
   "use strict";
 
