@@ -6,6 +6,7 @@
     "node": "hardhat node",
     "compile": "hardhat compile",
     "deploy": "hardhat run scripts/deploy.js --network localhost",
+    "broker": "node broker.js",
     "sensor": "node sensor.js",
     "subscriber": "node subscriber.js",
     "processor": "node processor.js",
@@ -14,6 +15,7 @@
     "tamper": "node tools/tamper.js"
   },
   "dependencies": {
+    "aedes": "^0.51.3",
     "ethers": "5.7.2",
     "express": "^4.22.3",
     "mqtt": "^5.10.1"

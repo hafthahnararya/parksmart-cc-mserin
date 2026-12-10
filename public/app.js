@@ -16,6 +16,7 @@
   let busy = false, tick = 0, lastCount = -1;
   const cache = new Map();      // chain index -> { slotId, hash, ts }  (slotId is the key "<lotId>/<slotId>")
   let integrity = new Map();    // chain index -> true/false
+  let receipts = new Map();     // chain index -> { txHash, block } (from the processor's off-chain copy)
   let lastSensor = null;        // last /latest-sensor payload
   let lastHistory = [];
   const samples = [];           // { t, lots: { lotId: [taken, total] } } one per refresh, for the busy-over-time chart
@@ -407,7 +408,7 @@
       provider = new window.ethers.providers.JsonRpcProvider("/rpc", { name: "hardhat", chainId: 31337 });
       contract = new window.ethers.Contract(info.address, info.abi, provider);
       currentAddress = info.address;
-      cache.clear(); integrity = new Map(); flagged.clear(); lastCount = -1;
+      cache.clear(); integrity = new Map(); receipts = new Map(); flagged.clear(); lastCount = -1;
       setText("contractAddr", info.address);
     }
   }
@@ -436,13 +437,15 @@
     if (!rows.length) {
       const tr = document.createElement("tr");
       const td = mk("td", message || (count === 0 ? "Nothing saved yet. Records appear when a car arrives or leaves." : "Nothing saved for this location yet."), "empty");
-      td.colSpan = 5; tr.appendChild(td); tbody.appendChild(tr);
+      td.colSpan = 6; tr.appendChild(td); tbody.appendChild(tr);
       return;
     }
     rows.forEach(({ i, r }) => {
       const tr = document.createElement("tr");
       tr.appendChild(mk("td", i, "muted"));
-      tr.appendChild(mk("td", selLot ? r.slotId.slice(selLot.length + 1) : r.slotId, "slotc"));
+      const tdSpot = mk("td", r.slotId.split("/").slice(1).join("/"), "slotc");
+      if (!selLot) tdSpot.appendChild(mk("small", lotNames[lotOfKey(r.slotId)] || lotOfKey(r.slotId)));
+      tr.appendChild(tdSpot);
       tr.appendChild(mk("td", fmtTime(r.ts * 1000)));
       const tdHash = document.createElement("td");
       const hs = mk("span", shortHash(r.hash), "mono"); hs.title = r.hash;
@@ -450,6 +453,16 @@
       btn.addEventListener("click", () => copyText(r.hash, btn));
       tdHash.append(hs, " ", btn);
       tr.appendChild(tdHash);
+      const rc = receipts.get(i);
+      const tdTx = document.createElement("td");
+      if (rc) {
+        const tx = mk("span", "Block " + (rc.block === null ? "?" : rc.block) + " · " + shortHash(rc.txHash), "mono");
+        tx.title = "Transaction " + rc.txHash;
+        const b2 = mk("button", "Copy", "copy"); b2.type = "button";
+        b2.addEventListener("click", () => copyText(rc.txHash, b2));
+        tdTx.append(tx, " ", b2);
+      } else tdTx.appendChild(mk("span", "-", "muted"));
+      tr.appendChild(tdTx);
       const v = integrity.get(i);
       const tdS = document.createElement("td");
       tdS.appendChild(mk("span", v === undefined ? "Checking…" : v ? "Untouched" : "Changed!", "tag " + (v === undefined ? "wait" : v ? "ok" : "bad")));
@@ -483,6 +496,7 @@
     try {
       const v = await getJson("/verify");
       integrity = new Map(v.results.map((x) => [x.index, x.ok]));
+      receipts = new Map(v.results.filter((x) => x.txHash).map((x) => [x.index, { txHash: x.txHash, block: x.block }]));
       v.results.forEach((x) => {
         if (!x.ok && !flagged.has(x.index)) {
           flagged.add(x.index);
@@ -519,7 +533,7 @@
       const count = (await contract.getCount()).toNumber();
       setText("count", count);
 
-      if (count < lastCount) { cache.clear(); integrity = new Map(); flagged.clear(); }   // chain was reset
+      if (count < lastCount) { cache.clear(); integrity = new Map(); receipts = new Map(); flagged.clear(); }   // chain was reset
       const first = Math.max(0, count - SCAN_LAST);
       const missing = [];
       for (let i = first; i < count; i++) if (!cache.has(i)) missing.push(i);

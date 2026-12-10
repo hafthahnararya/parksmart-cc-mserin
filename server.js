@@ -169,7 +169,8 @@ app.get("/verify", async (req, res) => {
         const onChain = (await contract.getRecord(row.index))[1];
         ok = sha256(canonical(row.record)) === onChain;
       } catch (_) { ok = false; }
-      results.push({ index: row.index, ok });
+      // txHash / block come from the processor's off-chain copy: the transaction that stored this hash
+      results.push({ index: row.index, ok, txHash: typeof row.txHash === "string" ? row.txHash : null, block: Number.isInteger(row.block) ? row.block : null });
     }
     res.json({ results, verified: results.filter((r) => r.ok).length, total: results.length });
   } catch (e) {

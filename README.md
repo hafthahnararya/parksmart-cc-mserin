@@ -7,6 +7,9 @@ The verifier recomputes the hashes and flags any record that was edited after sa
 
 Verification proves a record was not changed after saving. It does not prove the sensor read the slot correctly.
 
+**Full technical documentation** (architecture diagram, data structures, implementation stages 1-6, test cases):
+[docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
+
 ## Data flow
 
     sensor.js ──MQTT──► parksmart/ata2026/#
@@ -44,6 +47,9 @@ for example `BASE_TOPIC=parksmart/myteam` (PowerShell: `$env:BASE_TOPIC="parksma
     npm run subscriber   # (optional) the same live data in the terminal, per floor
     node subscriber.js anggrek # (optional) every spot of one lot
 
+Offline demo with a local MQTT broker instead of the public HiveMQ one: run `npm run broker` first, then set
+`BROKER_URL=mqtt://localhost:1883` in every terminal (PowerShell: `$env:BROKER_URL="mqtt://localhost:1883"`).
+
 Restarting `npm run node` resets the chain, so run `npm run deploy` again.
 The processor stores a reading only when a slot changes status; set `STORE_ALL=1` to store every reading.
 
@@ -65,5 +71,5 @@ Written so someone without a tech background can read it, with a short "How to r
 ## Layout
 - `contracts/ParkingData.sol` - `storeData(string,string)`, `getCount()`, `getRecord(uint256)`
 - `scripts/deploy.js` - deploys and writes the address to `config/contractInfo.json`
-- `sensor.js` - sensor simulator; `subscriber.js` - terminal view; `processor.js` - relay; `server.js` + `public/` - dashboard
+- `broker.js` - optional local MQTT broker (Aedes); `sensor.js` - sensor simulator; `subscriber.js` - terminal view; `processor.js` - relay; `server.js` + `public/` - dashboard
 - `src/` - shared MQTT config, contract client, hashing, off-chain store; `tools/` - verifiers

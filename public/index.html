@@ -116,7 +116,10 @@
     th { text-align: left; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 0 10px 8px; border-bottom: 1px solid var(--line); }
     td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
     tr:last-child td { border-bottom: 0; }
-    td.slotc { font-weight: 700; }
+    td.slotc { font-weight: 700; white-space: nowrap; }
+    td.slotc small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+    #records .mono { white-space: nowrap; }
+    #records td { white-space: nowrap; }
     .tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
     .tag.ok   { background: var(--free-bg);  color: var(--free); }
     .tag.bad  { background: var(--taken-bg); color: var(--taken); }
@@ -345,7 +348,7 @@
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>#</th><th>Spot</th><th>Saved at</th><th title="A short code calculated from the record. Any edit changes it.">Fingerprint</th><th>Check</th></tr></thead>
+            <thead><tr><th>#</th><th>Spot</th><th>Saved at</th><th title="A short code calculated from the record. Any edit changes it.">Fingerprint</th><th title="The blockchain transaction that stored the fingerprint, and the block it landed in">Blockchain receipt</th><th>Check</th></tr></thead>
             <tbody id="records"></tbody>
           </table>
         </div>
