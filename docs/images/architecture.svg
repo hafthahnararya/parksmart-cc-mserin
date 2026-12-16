@@ -1,3 +1,4 @@
+<!-- textLength on every label pins its width to the Barlow layout, so it fits even where the web fonts cannot load (GitHub, PowerPoint, image viewers) -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="t d">
   <title id="t">ParkSmart system architecture</title>
   <desc id="d">Simulated sensors publish readings over MQTT. processor.js validates each reading, hashes it with SHA-256, keeps the full record off-chain in records.json and stores only the hash in the ParkingData contract on a local Hardhat chain. server.js serves the web dashboard and verifies records by recomputing their hashes.</desc>
@@ -35,143 +36,143 @@
     <path transform="scale(.8125)" fill="#ffffff" fill-rule="evenodd" d="M17 12h19a14 14 0 0 1 0 28h-9v12H17Z M27 21v10h8a5 5 0 0 0 0-10Z"/>
     <rect x="23.2" y="18.3" width="5.7" height="5.7" rx="1" fill="#ffc72c"/>
   </g>
-  <text x="108" y="70" class="sign h1">ParkSmart · system architecture</text>
-  <text x="108" y="96" class="body sub">Sensor → MQTT → Node.js → SHA-256 → smart contract → dashboard. Everything runs locally (Hardhat, chainId 31337).</text>
+  <text x="108" y="70" class="sign h1" textLength="565.3" lengthAdjust="spacingAndGlyphs">ParkSmart · system architecture</text>
+  <text x="108" y="96" class="body sub" textLength="863.7" lengthAdjust="spacingAndGlyphs">Sensor → MQTT → Node.js → SHA-256 → smart contract → dashboard. Everything runs locally (Hardhat, chainId 31337).</text>
   <rect x="40" y="116" width="1520" height="7" fill="url(#stripe)"/>
 
   <!-- column headers -->
   <g class="sign col">
-    <rect x="40" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="53" y="168" text-anchor="middle" class="sign num">1</text><text x="76" y="168">Sense (IoT)</text>
-    <rect x="370" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="383" y="168" text-anchor="middle" class="sign num">2</text><text x="406" y="168">Transport (MQTT)</text>
-    <rect x="700" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="713" y="168" text-anchor="middle" class="sign num">3</text><text x="736" y="168">Process (Node.js)</text>
-    <rect x="1030" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="1043" y="168" text-anchor="middle" class="sign num">4</text><text x="1066" y="168">Store</text>
-    <rect x="1340" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="1353" y="168" text-anchor="middle" class="sign num">5</text><text x="1376" y="168">Show + verify</text>
+    <rect x="40" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="53" y="168" text-anchor="middle" class="sign num" textLength="5.8" lengthAdjust="spacingAndGlyphs">1</text><text x="76" y="168" textLength="82.7" lengthAdjust="spacingAndGlyphs">Sense (IoT)</text>
+    <rect x="370" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="383" y="168" text-anchor="middle" class="sign num" textLength="8.7" lengthAdjust="spacingAndGlyphs">2</text><text x="406" y="168" textLength="135.1" lengthAdjust="spacingAndGlyphs">Transport (MQTT)</text>
+    <rect x="700" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="713" y="168" text-anchor="middle" class="sign num" textLength="8.6" lengthAdjust="spacingAndGlyphs">3</text><text x="736" y="168" textLength="135.9" lengthAdjust="spacingAndGlyphs">Process (Node.js)</text>
+    <rect x="1030" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="1043" y="168" text-anchor="middle" class="sign num" textLength="9.7" lengthAdjust="spacingAndGlyphs">4</text><text x="1066" y="168" textLength="43.5" lengthAdjust="spacingAndGlyphs">Store</text>
+    <rect x="1340" y="148" width="26" height="26" rx="3" fill="#0b4fa3"/><text x="1353" y="168" text-anchor="middle" class="sign num" textLength="8.6" lengthAdjust="spacingAndGlyphs">5</text><text x="1376" y="168" textLength="105" lengthAdjust="spacingAndGlyphs">Show + verify</text>
   </g>
 
   <!-- ===== arrows (drawn first, boxes sit on top) ===== -->
   <path class="flow" d="M280 300H366" marker-end="url(#ar)"/>
-  <text x="325" y="290" text-anchor="middle" class="body lab">publish</text>
+  <text x="325" y="290" text-anchor="middle" class="body lab" textLength="44.7" lengthAdjust="spacingAndGlyphs">publish</text>
 
   <path class="flow" d="M610 290H696" marker-end="url(#ar)"/>
-  <text x="655" y="280" text-anchor="middle" class="body lab">subscribe</text>
+  <text x="655" y="280" text-anchor="middle" class="body lab" textLength="60.8" lengthAdjust="spacingAndGlyphs">subscribe</text>
 
   <path class="flow" d="M610 390H655V560H696" marker-end="url(#ar)"/>
-  <text x="646" y="482" text-anchor="end" class="body lab">subscribe</text>
+  <text x="646" y="482" text-anchor="end" class="body lab" textLength="60.8" lengthAdjust="spacingAndGlyphs">subscribe</text>
 
   <path class="flow" d="M490 420V825H696" marker-end="url(#ar)"/>
-  <text x="502" y="815" class="body lab">subscribe</text>
+  <text x="502" y="815" class="body lab" textLength="60.8" lengthAdjust="spacingAndGlyphs">subscribe</text>
 
   <!-- the only thing that goes on-chain: the hash -->
   <path class="hash" d="M940 270H1024" marker-end="url(#ay)"/>
-  <text x="985" y="256" text-anchor="middle" class="body lab" style="fill:#7a5a00">hash tx</text>
+  <text x="985" y="256" text-anchor="middle" class="body lab" style="fill:#7a5a00" textLength="44.7" lengthAdjust="spacingAndGlyphs">hash tx</text>
 
   <path class="flow" d="M940 385H985V510H1026" marker-end="url(#ar)"/>
-  <text x="978" y="462" text-anchor="end" class="body lab">full record</text>
+  <text x="978" y="462" text-anchor="end" class="body lab" textLength="63.1" lengthAdjust="spacingAndGlyphs">full record</text>
 
   <path class="read" d="M940 625H1150V574" marker-end="url(#ar)"/>
-  <text x="1040" y="615" text-anchor="middle" class="body lab">read for /verify</text>
+  <text x="1040" y="615" text-anchor="middle" class="body lab" textLength="92.2" lengthAdjust="spacingAndGlyphs">read for /verify</text>
 
   <path class="read" d="M940 665H1300V360H1274" marker-end="url(#ar)"/>
-  <text x="1120" y="655" text-anchor="middle" class="body lab">eth_call via /rpc (read-only)</text>
+  <text x="1120" y="655" text-anchor="middle" class="body lab" textLength="169.5" lengthAdjust="spacingAndGlyphs">eth_call via /rpc (read-only)</text>
 
   <path class="flow" d="M940 715H1336" marker-end="url(#ar)"/>
-  <text x="1120" y="705" text-anchor="middle" class="body lab">HTTP JSON, every 3 s</text>
+  <text x="1120" y="705" text-anchor="middle" class="body lab" textLength="131" lengthAdjust="spacingAndGlyphs">HTTP JSON, every 3 s</text>
 
   <path class="read" d="M1340 290H1274" marker-end="url(#ar)"/>
-  <text x="1305" y="276" text-anchor="middle" class="body lab" style="font-size:13px">getRecord</text>
+  <text x="1305" y="276" text-anchor="middle" class="body lab" style="font-size:13px" textLength="59.9" lengthAdjust="spacingAndGlyphs">getRecord</text>
 
   <!-- ===== 1. sensor ===== -->
   <rect class="box" x="40" y="200" width="240" height="220" rx="5"/>
   <rect x="40" y="200" width="240" height="6" fill="#0b4fa3"/>
-  <text x="58" y="240" class="mono bt" style="font-size:21px">sensor.js</text>
-  <text x="58" y="262" class="body bs">Simulated ultrasonic sensors</text>
-  <g class="body li"><text x="58" y="298">3 BINUS campuses, 8 floors</text><text x="58" y="322">108 parking spots</text><text x="58" y="346">distance &lt; threshold = car</text><text x="58" y="370">publishes every 5 s</text></g>
+  <text x="58" y="240" class="mono bt" style="font-size:21px" textLength="113.4" lengthAdjust="spacingAndGlyphs">sensor.js</text>
+  <text x="58" y="262" class="body bs" textLength="175.4" lengthAdjust="spacingAndGlyphs">Simulated ultrasonic sensors</text>
+  <g class="body li"><text x="58" y="298" textLength="177.7" lengthAdjust="spacingAndGlyphs">3 BINUS campuses, 8 floors</text><text x="58" y="322" textLength="112.5" lengthAdjust="spacingAndGlyphs">108 parking spots</text><text x="58" y="346" textLength="165.8" lengthAdjust="spacingAndGlyphs">distance &lt; threshold = car</text><text x="58" y="370" textLength="121.5" lengthAdjust="spacingAndGlyphs">publishes every 5 s</text></g>
 
   <rect class="box" x="40" y="450" width="240" height="200" rx="5"/>
-  <text x="58" y="478" class="sign" style="font-size:15px;fill:#45484e">Example payload</text>
-  <g class="mono code"><text x="58" y="506">{</text><text x="70" y="526">"slotId": "B1-07",</text><text x="70" y="546">"occupied": true,</text><text x="70" y="566">"distanceCm": 72,</text><text x="70" y="586">"batteryPct": 88,</text><text x="70" y="606">"timestamp": "…"</text><text x="58" y="626">}</text></g>
+  <text x="58" y="478" class="sign" style="font-size:15px;fill:#45484e" textLength="106.5" lengthAdjust="spacingAndGlyphs">Example payload</text>
+  <g class="mono code"><text x="58" y="506" textLength="7.8" lengthAdjust="spacingAndGlyphs">{</text><text x="70" y="526" textLength="140.4" lengthAdjust="spacingAndGlyphs">"slotId": "B1-07",</text><text x="70" y="546" textLength="132.6" lengthAdjust="spacingAndGlyphs">"occupied": true,</text><text x="70" y="566" textLength="132.6" lengthAdjust="spacingAndGlyphs">"distanceCm": 72,</text><text x="70" y="586" textLength="132.6" lengthAdjust="spacingAndGlyphs">"batteryPct": 88,</text><text x="70" y="606" textLength="124.8" lengthAdjust="spacingAndGlyphs">"timestamp": "…"</text><text x="58" y="626" textLength="7.8" lengthAdjust="spacingAndGlyphs">}</text></g>
 
   <!-- ===== 2. broker ===== -->
   <rect class="box" x="370" y="200" width="240" height="220" rx="5"/>
   <rect x="370" y="200" width="240" height="6" fill="#0b4fa3"/>
-  <text x="388" y="240" class="sign bt">MQTT broker</text>
-  <text x="388" y="262" class="body bs">broker.js (Aedes, local) or HiveMQ</text>
-  <text x="388" y="298" class="sign" style="font-size:14px;fill:#45484e">Topics</text>
-  <g class="mono code"><text x="388" y="322">parksmart/ata2026/</text><text x="400" y="342">&lt;lot&gt;/&lt;floor&gt;/&lt;spot&gt;</text><text x="400" y="362">&lt;lot&gt;/summary</text></g>
-  <text x="388" y="396" class="body bs">e.g. …/anggrek/B1/B1-07</text>
+  <text x="388" y="240" class="sign bt" textLength="121.7" lengthAdjust="spacingAndGlyphs">MQTT broker</text>
+  <text x="388" y="262" class="body bs" textLength="198.8" lengthAdjust="spacingAndGlyphs">broker.js (Aedes, local) or HiveMQ</text>
+  <text x="388" y="298" class="sign" style="font-size:14px;fill:#45484e" textLength="37.9" lengthAdjust="spacingAndGlyphs">Topics</text>
+  <g class="mono code"><text x="388" y="322" textLength="140.4" lengthAdjust="spacingAndGlyphs">parksmart/ata2026/</text><text x="400" y="342" textLength="156" lengthAdjust="spacingAndGlyphs">&lt;lot&gt;/&lt;floor&gt;/&lt;spot&gt;</text><text x="400" y="362" textLength="101.4" lengthAdjust="spacingAndGlyphs">&lt;lot&gt;/summary</text></g>
+  <text x="388" y="396" class="body bs" textLength="148.5" lengthAdjust="spacingAndGlyphs">e.g. …/anggrek/B1/B1-07</text>
 
   <!-- ===== 3. processor ===== -->
   <rect class="box" x="700" y="200" width="240" height="220" rx="5"/>
   <rect x="700" y="200" width="240" height="6" fill="#ffc72c"/>
-  <text x="718" y="240" class="mono bt" style="font-size:21px">processor.js</text>
-  <text x="718" y="262" class="body bs">Relay: reading → blockchain</text>
+  <text x="718" y="240" class="mono bt" style="font-size:21px" textLength="151.2" lengthAdjust="spacingAndGlyphs">processor.js</text>
+  <text x="718" y="262" class="body bs" textLength="169.3" lengthAdjust="spacingAndGlyphs">Relay: reading → blockchain</text>
   <g class="body li">
-    <text x="718" y="298">1  validate the reading</text>
-    <text x="718" y="322">2  canonical JSON</text>
-    <text x="718" y="346"><tspan font-weight="600">3  SHA-256 hash</tspan></text>
-    <text x="718" y="370">4  storeData() via ethers.js</text>
-    <text x="718" y="400" class="body bs">only when a spot changes status</text>
+    <text x="718" y="298" textLength="135.7" lengthAdjust="spacingAndGlyphs">1  validate the reading</text>
+    <text x="718" y="322" textLength="113.4" lengthAdjust="spacingAndGlyphs">2  canonical JSON</text>
+    <text x="718" y="346" textLength="103.7" lengthAdjust="spacingAndGlyphs"><tspan font-weight="600">3  SHA-256 hash</tspan></text>
+    <text x="718" y="370" textLength="164.6" lengthAdjust="spacingAndGlyphs">4  storeData() via ethers.js</text>
+    <text x="718" y="400" class="body bs" textLength="194.9" lengthAdjust="spacingAndGlyphs">only when a spot changes status</text>
   </g>
 
   <!-- server -->
   <rect class="box" x="700" y="480" width="240" height="260" rx="5"/>
   <rect x="700" y="480" width="240" height="6" fill="#0b4fa3"/>
-  <text x="718" y="520" class="mono bt" style="font-size:21px">server.js</text>
-  <text x="718" y="542" class="body bs">Express API + MQTT cache</text>
+  <text x="718" y="520" class="mono bt" style="font-size:21px" textLength="113.4" lengthAdjust="spacingAndGlyphs">server.js</text>
+  <text x="718" y="542" class="body bs" textLength="157.7" lengthAdjust="spacingAndGlyphs">Express API + MQTT cache</text>
   <g class="mono code">
-    <text x="718" y="578">/latest-sensor</text>
-    <text x="718" y="600">/sensor-history</text>
-    <text x="718" y="622">/contract-ui.json</text>
-    <text x="718" y="644">/rpc   read-only proxy</text>
-    <text x="718" y="666">/verify recompute hashes</text>
+    <text x="718" y="578" textLength="109.2" lengthAdjust="spacingAndGlyphs">/latest-sensor</text>
+    <text x="718" y="600" textLength="117" lengthAdjust="spacingAndGlyphs">/sensor-history</text>
+    <text x="718" y="622" textLength="132.6" lengthAdjust="spacingAndGlyphs">/contract-ui.json</text>
+    <text x="718" y="644" textLength="156" lengthAdjust="spacingAndGlyphs">/rpc   read-only proxy</text>
+    <text x="718" y="666" textLength="187.2" lengthAdjust="spacingAndGlyphs">/verify recompute hashes</text>
   </g>
-  <text x="718" y="700" class="body bs">refuses any write to the chain</text>
+  <text x="718" y="700" class="body bs" textLength="177.4" lengthAdjust="spacingAndGlyphs">refuses any write to the chain</text>
 
   <!-- subscriber -->
   <rect class="box" x="700" y="790" width="240" height="70" rx="5"/>
-  <text x="718" y="822" class="mono bt" style="font-size:18px">subscriber.js</text>
-  <text x="718" y="844" class="body bs">live view in the terminal</text>
+  <text x="718" y="822" class="mono bt" style="font-size:18px" textLength="140.4" lengthAdjust="spacingAndGlyphs">subscriber.js</text>
+  <text x="718" y="844" class="body bs" textLength="141.1" lengthAdjust="spacingAndGlyphs">live view in the terminal</text>
 
   <!-- ===== 4. chain ===== -->
   <rect x="1030" y="200" width="240" height="220" rx="5" fill="#0b4fa3"/>
-  <text x="1048" y="236" class="sign bt" style="fill:#fff">Hardhat local chain</text>
-  <text x="1048" y="258" class="body bs" style="fill:#d8e4f5">chainId 31337 · local only</text>
+  <text x="1048" y="236" class="sign bt" style="fill:#fff" textLength="199.6" lengthAdjust="spacingAndGlyphs">Hardhat local chain</text>
+  <text x="1048" y="258" class="body bs" style="fill:#d8e4f5" textLength="144.9" lengthAdjust="spacingAndGlyphs">chainId 31337 · local only</text>
   <rect x="1046" y="274" width="208" height="130" rx="4" fill="#ffffff"/>
-  <text x="1060" y="300" class="mono" style="font-size:16px;fill:#0b4fa3;font-weight:500">ParkingData.sol</text>
+  <text x="1060" y="300" class="mono" style="font-size:16px;fill:#0b4fa3;font-weight:500" textLength="144" lengthAdjust="spacingAndGlyphs">ParkingData.sol</text>
   <g class="mono code">
-    <text x="1060" y="324">storeData(slotId, hash)</text>
-    <text x="1060" y="344">getCount()</text>
-    <text x="1060" y="364">getRecord(i)</text>
-    <text x="1060" y="388" style="fill:#5f6268">{slotId, hash, time}</text>
+    <text x="1060" y="324" textLength="179.4" lengthAdjust="spacingAndGlyphs">storeData(slotId, hash)</text>
+    <text x="1060" y="344" textLength="78" lengthAdjust="spacingAndGlyphs">getCount()</text>
+    <text x="1060" y="364" textLength="93.6" lengthAdjust="spacingAndGlyphs">getRecord(i)</text>
+    <text x="1060" y="388" style="fill:#5f6268" textLength="156" lengthAdjust="spacingAndGlyphs">{slotId, hash, time}</text>
   </g>
 
   <rect class="box" x="1030" y="450" width="240" height="120" rx="5"/>
   <rect x="1030" y="450" width="240" height="6" fill="#bdb7aa"/>
-  <text x="1048" y="486" class="mono bt" style="font-size:19px">data/records.json</text>
-  <text x="1048" y="508" class="body bs">Off-chain: the full record</text>
-  <text x="1048" y="536" class="mono code">{ index, record, hash,</text>
-  <text x="1048" y="556" class="mono code">  txHash, block }</text>
+  <text x="1048" y="486" class="mono bt" style="font-size:19px" textLength="193.8" lengthAdjust="spacingAndGlyphs">data/records.json</text>
+  <text x="1048" y="508" class="body bs" textLength="148.8" lengthAdjust="spacingAndGlyphs">Off-chain: the full record</text>
+  <text x="1048" y="536" class="mono code" textLength="171.6" lengthAdjust="spacingAndGlyphs">{ index, record, hash,</text>
+  <text x="1048" y="556" class="mono code" textLength="117" lengthAdjust="spacingAndGlyphs">  txHash, block }</text>
 
   <!-- ===== 5. verify tools ===== -->
   <rect class="box" x="1340" y="200" width="220" height="180" rx="5"/>
   <rect x="1340" y="200" width="220" height="6" fill="#1f8a4c"/>
-  <text x="1358" y="240" class="sign bt">Verifier tools</text>
-  <g class="mono code"><text x="1358" y="276">verifyRecords.js</text><text x="1358" y="298">verifyCountAndLast.js</text><text x="1358" y="320">tamper.js  (demo)</text></g>
-  <text x="1358" y="356" class="body bs">recompute SHA-256, compare</text>
+  <text x="1358" y="240" class="sign bt" textLength="139.6" lengthAdjust="spacingAndGlyphs">Verifier tools</text>
+  <g class="mono code"><text x="1358" y="276" textLength="124.8" lengthAdjust="spacingAndGlyphs">verifyRecords.js</text><text x="1358" y="298" textLength="163.8" lengthAdjust="spacingAndGlyphs">verifyCountAndLast.js</text><text x="1358" y="320" textLength="124.8" lengthAdjust="spacingAndGlyphs">tamper.js  (demo)</text></g>
+  <text x="1358" y="356" class="body bs" textLength="182.8" lengthAdjust="spacingAndGlyphs">recompute SHA-256, compare</text>
 
   <!-- dashboard -->
   <rect class="box" x="1340" y="560" width="220" height="200" rx="5"/>
   <rect x="1340" y="560" width="220" height="6" fill="#0b4fa3"/>
-  <text x="1358" y="600" class="sign bt">Web dashboard</text>
-  <text x="1358" y="622" class="body bs">Browser · ethers.js</text>
-  <g class="body li"><text x="1358" y="656">free spots per lot, floor</text><text x="1358" y="680">tamper-proof log</text><text x="1358" y="704">+ blockchain receipts</text><text x="1358" y="728">integrity check</text></g>
+  <text x="1358" y="600" class="sign bt" textLength="146.8" lengthAdjust="spacingAndGlyphs">Web dashboard</text>
+  <text x="1358" y="622" class="body bs" textLength="111.9" lengthAdjust="spacingAndGlyphs">Browser · ethers.js</text>
+  <g class="body li"><text x="1358" y="656" textLength="148.1" lengthAdjust="spacingAndGlyphs">free spots per lot, floor</text><text x="1358" y="680" textLength="110.9" lengthAdjust="spacingAndGlyphs">tamper-proof log</text><text x="1358" y="704" textLength="137.7" lengthAdjust="spacingAndGlyphs">+ blockchain receipts</text><text x="1358" y="728" textLength="96.9" lengthAdjust="spacingAndGlyphs">integrity check</text></g>
 
   <!-- legend -->
   <g transform="translate(1030 790)">
     <rect width="530" height="94" rx="5" fill="#ffffff" stroke="#cfcabf" stroke-width="1.5"/>
-    <path d="M18 22H70" class="hash"/><text x="82" y="27" class="body lab">only the hash goes on-chain</text>
-    <path d="M300 22H348" class="flow" marker-end="url(#ar)"/><text x="360" y="27" class="body lab">data flow</text>
-    <path d="M18 46H66" class="read" marker-end="url(#ar)"/><text x="82" y="51" class="body lab">read only (verify)</text>
-    <text x="18" y="78" class="body lab" style="font-weight:400">Verification proves a record was not edited, not that the sensor was right.</text>
+    <path d="M18 22H70" class="hash"/><text x="82" y="27" class="body lab" textLength="171" lengthAdjust="spacingAndGlyphs">only the hash goes on-chain</text>
+    <path d="M300 22H348" class="flow" marker-end="url(#ar)"/><text x="360" y="27" class="body lab" textLength="57.1" lengthAdjust="spacingAndGlyphs">data flow</text>
+    <path d="M18 46H66" class="read" marker-end="url(#ar)"/><text x="82" y="51" class="body lab" textLength="103" lengthAdjust="spacingAndGlyphs">read only (verify)</text>
+    <text x="18" y="78" class="body lab" style="font-weight:400" textLength="440.8" lengthAdjust="spacingAndGlyphs">Verification proves a record was not edited, not that the sensor was right.</text>
   </g>
 </svg>
