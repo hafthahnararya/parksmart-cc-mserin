@@ -1,0 +1,12 @@
+<!-- ParkSmart horizontal logo. textLength pins the wordmark to its Barlow Condensed width, so it keeps its shape where the web font cannot load. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 262 64" width="262" height="64" role="img" aria-label="ParkSmart">
+  <title>ParkSmart</title>
+  <style>@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;800&amp;display=swap');</style>
+  <rect width="64" height="64" rx="12" fill="#0b4fa3"/>
+  <path fill="#ffffff" fill-rule="evenodd" d="M17 12h19a14 14 0 0 1 0 28h-9v12H17Z M27 21v10h8a5 5 0 0 0 0-10Z"/>
+  <rect x="28.5" y="22.5" width="7" height="7" rx="1.2" fill="#ffc72c"/>
+  <g font-family="'Barlow Condensed','Arial Narrow',Arial,sans-serif" font-size="40" letter-spacing="1" fill="#15171a">
+    <text x="80" y="45" font-weight="800" textLength="80.2" lengthAdjust="spacingAndGlyphs">PARK</text>
+    <text x="161.2" y="45" font-weight="500" textLength="95.4" lengthAdjust="spacingAndGlyphs">SMART</text>
+  </g>
+</svg>
