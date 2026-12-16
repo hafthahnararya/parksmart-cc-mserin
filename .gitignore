@@ -3,3 +3,4 @@ artifacts/
 cache/
 data/records.json
 .env
+data/records.backup-*.json
