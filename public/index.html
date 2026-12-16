@@ -7,6 +7,7 @@
   <title>ParkSmart Dashboard</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <style>
@@ -15,9 +16,10 @@
 
       --bg:      #f3f7f3;
       --surface: #ffffff;
+      --subtle:  #f7faf7;
       --border:  #e2e8e2;
       --text:    #0f1a14;
-      --muted:   #6b7a70;
+      --muted:   #56655b;   /* 6:1 on white, readable at small sizes */
 
       --primary:      #0b6b3a;
       --primary-soft: #e3f3e8;
@@ -30,90 +32,105 @@
       --taken-fg: #b42318;
       --taken-bd: #f3a9a9;
 
-      --warn-bg:  #fff1d6;
-      --warn-fg:  #9a5b00;
-      --warn-bd:  #f2c36b;
+      /* chart colors, read by app.js */
+      --chart-free:  #16a34a;
+      --chart-taken: #dc2626;
+      --chart-line:  #8a978e;
+      --chart-grid:  #e6ebe6;
 
-      --radius: 8px;
+      --radius: 10px;
     }
 
     * {
       box-sizing: border-box;
     }
 
-    html,
-    body {
-      height: 100%;
+    html {
+      scroll-behavior: smooth;
     }
 
     body {
       margin: 0;
       font-family: 'Inter', system-ui, Arial, sans-serif;
-      font-size: 12px;
+      font-size: 14px;
+      line-height: 1.45;
       background: var(--bg);
       color: var(--text);
 
       display: grid;
-      grid-template-columns: 200px 1fr;
+      grid-template-columns: 220px 1fr;
+      min-height: 100vh;
     }
 
-    h2 {
-      margin: 0 0 14px 0;
-      font-size: 18px;
+    h1 {
+      margin: 0 0 16px 0;
+      font-size: 22px;
       font-weight: 700;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 10px;
     }
 
-    h3 {
+    h2 {
       margin: 0 0 10px 0;
-      font-size: 12px;
+      font-size: 15px;
       font-weight: 600;
     }
 
     .muted {
       color: var(--muted);
-      font-size: 11px;
+      font-size: 13px;
     }
 
     .hash {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      word-break: break-all;
     }
+
+    a:focus-visible,
+    button:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    /* ---------- sidebar (top bar on small screens) ---------- */
 
     .sidebar {
       position: sticky;
       top: 0;
       height: 100vh;
-      padding: 14px 10px;
+      padding: 18px 12px;
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 22px;
       background: var(--surface);
       border-right: 1px solid var(--border);
+      z-index: 10;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
       padding: 0 6px;
-      font-size: 13px;
+      font-size: 16px;
       font-weight: 700;
     }
 
     .brand i {
-      width: 20px;
-      height: 20px;
+      width: 26px;
+      height: 26px;
       display: grid;
       place-items: center;
-      border-radius: 5px;
+      border-radius: 7px;
       background: var(--primary);
       color: #fff;
       font-style: normal;
-      font-size: 12px;
+      font-size: 14px;
       font-weight: 700;
     }
 
@@ -126,145 +143,155 @@
     .nav a {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 7px 8px;
-      border-radius: 6px;
+      gap: 9px;
+      padding: 9px 10px;
+      border-radius: 7px;
       color: #37453c;
       font-weight: 500;
       text-decoration: none;
+      white-space: nowrap;
     }
 
     .nav a:hover {
       background: #f1f5f1;
     }
 
-    .nav a.active {
+    .nav a[aria-current="true"] {
       background: var(--primary-soft);
       color: var(--primary);
       font-weight: 600;
     }
 
-    .sidebar-foot {
+    .nav svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .system {
       margin-top: auto;
-      padding: 8px;
+      padding: 10px;
       border: 1px solid var(--border);
-      border-radius: 6px;
-      background: #f7faf7;
-      font-size: 10px;
+      border-radius: 8px;
+      background: var(--subtle);
+      font-size: 12px;
       color: var(--muted);
     }
 
-    .sidebar-foot b {
+    .system b {
       display: flex;
       align-items: center;
-      gap: 5px;
-      font-size: 10px;
-      color: var(--free-fg);
+      gap: 6px;
+      margin-bottom: 2px;
+      font-size: 13px;
+      color: var(--text);
     }
+
+    .system.ok b   { color: var(--free-fg); }
+    .system.warn b { color: #9a5b00; }
+    .system.down b { color: var(--taken-fg); }
+
+    /* ---------- main ---------- */
 
     .main {
       min-width: 0;
     }
 
-    .topbar {
-      height: 40px;
-      padding: 0 20px;
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .topbar .tab {
-      height: 40px;
-      display: flex;
-      align-items: center;
-      border-bottom: 2px solid transparent;
-      color: var(--muted);
-      font-weight: 500;
-    }
-
-    .topbar .tab.active {
-      border-bottom-color: var(--primary);
-      color: var(--text);
-      font-weight: 600;
-    }
-
     .content {
-      padding: 16px 20px 28px;
+      max-width: 1240px;
+      padding: 24px 28px 40px;
+    }
+
+    section {
+      scroll-margin-top: 16px;
     }
 
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 12px;
+      gap: 14px;
+      margin-bottom: 14px;
     }
 
     .card {
-      padding: 14px;
+      padding: 18px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
+      min-width: 0;
     }
 
-    h2 .muted {
+    .status-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 3px 9px;
+      gap: 7px;
+      padding: 4px 11px;
       border: 1px solid var(--border);
       border-radius: 999px;
       background: var(--surface);
+      font-size: 13px;
       font-weight: 500;
+      color: var(--muted);
     }
 
     .row {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 14px;
     }
 
     .stat {
       flex: 1;
-      min-width: 140px;
+      min-width: 130px;
     }
 
     .stat b {
       display: block;
       margin-bottom: 4px;
-      font-size: 10px;
+      font-size: 12.5px;
       font-weight: 500;
       color: var(--muted);
     }
 
     .stat span {
-      font-size: 22px;
+      font-size: 26px;
       font-weight: 700;
       letter-spacing: -0.02em;
+    }
+
+    .meta {
+      margin-top: 12px;
+    }
+
+    #latestSensor > div {
+      margin-bottom: 3px;
     }
 
     .pill {
       display: inline-flex;
       align-items: center;
-      padding: 2px 8px;
+      padding: 2px 9px;
       border-radius: 999px;
       background: #eef2ee;
-      font-size: 10px;
+      font-size: 12px;
       font-weight: 600;
     }
 
-    .pill.free     { background: var(--free-bg);  color: var(--free-fg);  }
-    .pill.taken    { background: var(--taken-bg); color: var(--taken-fg); }
-    .pill.reserved { background: var(--warn-bg);  color: var(--warn-fg);  }
+    .pill.free  { background: var(--free-bg);  color: var(--free-fg);  }
+    .pill.taken { background: var(--taken-bg); color: var(--taken-fg); }
 
     .dot {
       display: inline-block;
-      width: 7px;
-      height: 7px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: #9ca3af;
+      flex-shrink: 0;
     }
 
     .dot.on {
@@ -277,10 +304,18 @@
       box-shadow: 0 0 0 3px #ef444433;
     }
 
+    .dot.warn {
+      background: #f59e0b;
+      box-shadow: 0 0 0 3px #f59e0b33;
+    }
+
     .err {
       display: none;
-      margin-top: 10px;
-      font-size: 11px;
+      margin-top: 12px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--taken-bg);
+      font-size: 13px;
       color: var(--taken-fg);
     }
 
@@ -289,47 +324,63 @@
 
     .slots {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
-      gap: 6px;
-      margin-top: 10px;
+      grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
     }
 
     .slot {
-      padding: 7px 4px;
+      padding: 9px 4px;
       border: 1px solid transparent;
-      border-radius: 5px;
+      border-radius: 7px;
       text-align: center;
-      font-size: 11px;
+      font-size: 14px;
       font-weight: 600;
     }
 
-    .slot.free     { background: var(--free-bg);  color: var(--free-fg);  border-color: var(--free-bd);  }
-    .slot.taken    { background: var(--taken-bg); color: var(--taken-fg); border-color: var(--taken-bd); }
-    .slot.reserved { background: var(--warn-bg);  color: var(--warn-fg);  border-color: var(--warn-bd);  }
+    .slot.free  { background: var(--free-bg);  color: var(--free-fg);  border-color: var(--free-bd);  }
+    .slot.taken { background: var(--taken-bg); color: var(--taken-fg); border-color: var(--taken-bd); }
 
     .slot small {
       display: block;
       margin-top: 2px;
-      font-size: 9px;
-      font-weight: 400;
-      opacity: 0.8;
+      font-size: 12px;
+      font-weight: 500;
     }
 
     canvas {
       display: block;
       width: 100%;
-      height: 160px;
+      height: 180px;
+      margin-bottom: 8px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
     }
 
     button,
-    select,
-    input {
+    select {
       font: inherit;
-      font-size: 11px;
+      font-size: 13px;
     }
 
     button {
-      padding: 4px 10px;
+      padding: 4px 11px;
       border: 1px solid var(--border);
       border-radius: 6px;
       background: var(--surface);
@@ -342,15 +393,8 @@
       background: #f4f8f4;
     }
 
-    button.primary {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: #fff;
-    }
-
-    select,
-    input {
-      padding: 4px 8px;
+    select {
+      padding: 5px 8px;
       border: 1px solid var(--border);
       border-radius: 6px;
       background: var(--surface);
@@ -361,8 +405,12 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 10px;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
     }
 
     table {
@@ -373,25 +421,32 @@
 
     th,
     td {
-      padding: 9px 10px;
+      padding: 10px 12px;
       border-bottom: 1px solid #edf1ed;
       text-align: left;
       vertical-align: middle;
-      font-size: 11px;
+      font-size: 13.5px;
+    }
+
+    td .hash {
+      word-break: normal;
+      white-space: nowrap;
     }
 
     th {
-      background: #f7faf7;
+      background: var(--subtle);
       color: var(--muted);
-      font-size: 9.5px;
+      font-size: 12px;
       font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
     }
 
     tbody tr:hover {
       background: #fafcfa;
     }
+
+    /* ---------- small screens: sidebar becomes a sticky top bar ---------- */
 
     @media (max-width: 900px) {
       body {
@@ -399,7 +454,44 @@
       }
 
       .sidebar {
+        height: auto;
+        padding: 10px 14px;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .nav {
+        order: 3;
+        width: 100%;
+        flex-direction: row;
+        overflow-x: auto;
+      }
+
+      .nav a {
+        padding: 7px 10px;
+      }
+
+      .system {
+        margin: 0 0 0 auto;
+        padding: 0;
+        border: 0;
+        background: none;
+      }
+
+      #sysDetail {
         display: none;
+      }
+
+      .content {
+        padding: 16px 14px 32px;
+      }
+
+      section {
+        scroll-margin-top: 110px;
       }
 
       .grid {
@@ -414,71 +506,73 @@
   <aside class="sidebar">
     <div class="brand"><i>P</i> ParkSmart</div>
 
-    <nav class="nav">
-      <a class="active" href="#">▦ Live Dashboard</a>
-      <a href="#">☰ Records</a>
-      <a href="#">⚙ Sensors</a>
+    <nav class="nav" aria-label="Dashboard sections">
+      <a href="#overview" aria-current="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        Overview
+      </a>
+      <a href="#parking">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg>
+        Parking slots
+      </a>
+      <a href="#history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        Records
+      </a>
     </nav>
 
-    <div class="sidebar-foot">
-      <b><span class="dot on"></span> System online</b>
-      Hardhat · MQTT
+    <div class="system" id="system" role="status" aria-live="polite">
+      <b><span class="dot" id="sysDot"></span> <span id="sysText">Checking…</span></b>
+      <span id="sysDetail">Hardhat · MQTT</span>
     </div>
   </aside>
 
-  <div class="main">
-
-    <div class="topbar">
-      <div class="tab active">All Slots</div>
-      <div class="tab">Blockchain</div>
-      <div class="tab">Sensors</div>
-    </div>
-
+  <main class="main">
     <div class="content">
 
-      <h2>
+      <h1>
         ParkSmart Dashboard
-        <span class="muted">
+        <span class="status-pill">
           <span class="dot" id="liveDot"></span>
           <span id="liveText">waiting…</span>
         </span>
-      </h2>
+      </h1>
 
-      <div class="grid">
+      <section id="overview" class="grid" aria-label="Overview">
 
         <div class="card">
-          <h3>Blockchain (Hardhat local)</h3>
+          <h2>Blockchain (Hardhat local)</h2>
 
           <div class="row">
-            <div class="stat"><b>Latest Block</b><span id="block">-</span></div>
-            <div class="stat"><b>Total Records (on-chain)</b><span id="count">-</span></div>
+            <div class="stat"><b>Latest block</b><span id="block">-</span></div>
+            <div class="stat"><b>Records on-chain</b><span id="count">-</span></div>
             <div class="stat"><b>Off-chain integrity</b><span id="integrity" class="muted">-</span></div>
           </div>
 
-          <div class="muted" style="margin-top:10px;">
+          <div class="muted meta">
             Contract: <span id="contractAddr" class="hash">-</span>
           </div>
-          <div class="err" id="chainError"></div>
+          <div class="err" id="chainError" role="alert"></div>
         </div>
 
         <div class="card">
-          <h3>Latest Sensor Reading (MQTT)</h3>
+          <h2>Latest sensor reading (MQTT)</h2>
 
           <div id="latestSensor" class="muted">Loading...</div>
 
-          <div class="muted" style="margin-top:10px;">
+          <div class="muted meta">
             Updated at: <span id="latestUpdatedAt">-</span>
             · MQTT: <span id="mqttState">-</span>
           </div>
-          <div class="err" id="sensorError"></div>
+          <div class="err" id="sensorError" role="alert"></div>
         </div>
 
-      </div>
+      </section>
 
-      <div class="grid">
+      <section id="parking" class="grid" aria-label="Parking slots">
 
         <div class="card">
-          <h3>Parking Slots</h3>
+          <h2>Parking slots</h2>
           <div class="muted">
             Free: <b id="freeN">0</b> · Taken: <b id="takenN">0</b>
           </div>
@@ -486,15 +580,19 @@
         </div>
 
         <div class="card">
-          <h3>Distance (cm) — last 20 readings</h3>
-          <canvas id="chart"></canvas>
-          <div class="muted">Green = free, red = taken (all slots mixed)</div>
+          <h2>Distance (cm), last 20 readings</h2>
+          <canvas id="chart" role="img" aria-label="Distance readings over time"></canvas>
+          <div class="muted legend">
+            <span><i style="background:var(--chart-free)"></i> Free</span>
+            <span><i style="background:var(--chart-taken)"></i> Taken</span>
+            <span>All slots mixed</span>
+          </div>
         </div>
 
-      </div>
+      </section>
 
-      <div class="card">
-        <h3>Stored Records (Blockchain)</h3>
+      <section id="history" class="card" aria-label="Stored records">
+        <h2>Stored records (blockchain)</h2>
 
         <div class="toolbar muted">
           <label>
@@ -504,7 +602,7 @@
           <span>Showing up to <span id="shownN">10</span> newest of the last 50 records</span>
         </div>
 
-        <div style="overflow-x:auto;">
+        <div class="table-wrap">
           <table>
             <thead>
               <tr>
@@ -518,10 +616,10 @@
             <tbody id="records"></tbody>
           </table>
         </div>
-      </div>
+      </section>
 
     </div>
-  </div>
+  </main>
 
   <script src="/ethers.js"></script>
   <script src="app.js"></script>

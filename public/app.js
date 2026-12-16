@@ -16,6 +16,7 @@
   let lastCount = -1;
   const cache = new Map();      // chain index -> { slotId, hash, ts }  (records never change)
   let integrity = new Map();    // chain index -> true/false
+  const health = { server: null, mqtt: null, fresh: null, chain: null };   // null = not checked yet
 
   const $ = (id) => document.getElementById(id);
   const setText = (id, v) => { const e = $(id); if (e) e.textContent = String(v); };
@@ -82,6 +83,29 @@
     }
   }
 
+  // Sidebar status: reflects the real server, MQTT, sensor and chain state (never hardcoded).
+  function renderSystem() {
+    const box = $("system"), dot = $("sysDot");
+    if (!box) return;
+    const problems = [];
+    if (health.server === false) problems.push("dashboard server unreachable");
+    else {
+      if (health.chain === false) problems.push("blockchain offline");
+      if (health.mqtt === false) problems.push("MQTT disconnected");
+      else if (health.fresh === false) problems.push("no recent sensor data");
+    }
+    let state, text;
+    if (health.server === null || health.chain === null) { state = ""; text = "Checking…"; }
+    else if (!problems.length) { state = "ok"; text = "System online"; }
+    else if (health.server === false || (health.chain === false && health.mqtt === false)) { state = "down"; text = "System offline"; }
+    else { state = "warn"; text = "Partly online"; }
+    box.className = "system" + (state ? " " + state : "");
+    dot.className = "dot" + (state === "ok" ? " on" : state === "warn" ? " warn" : state === "down" ? " off" : "");
+    setText("sysText", text);
+    setText("sysDetail", problems.length ? problems.join(", ") : "Hardhat · MQTT");
+    box.title = problems.length ? problems.join(", ") : "Hardhat and MQTT connected";
+  }
+
   function renderSlots(list) {
     const box = $("slots");
     box.textContent = "";
@@ -104,11 +128,17 @@
     const ctx = c.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.font = "11px system-ui, Arial";
+    const css = getComputedStyle(document.documentElement);
+    const color = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+    const C = {
+      free: color("--chart-free", "#16a34a"), taken: color("--chart-taken", "#dc2626"),
+      line: color("--chart-line", "#8a978e"), grid: color("--chart-grid", "#e6ebe6"), text: color("--muted", "#56655b"),
+    };
+    ctx.font = "12px Inter, system-ui, Arial";
 
     const pts = (history || []).filter((p) => typeof p.distanceCm === "number");
     if (pts.length < 2) {
-      ctx.fillStyle = "#666"; ctx.fillText("Waiting for at least 2 readings...", 10, 20);
+      ctx.fillStyle = C.text; ctx.fillText("Waiting for at least 2 readings...", 10, 20);
       return;
     }
     const vals = pts.map((p) => p.distanceCm);
@@ -118,16 +148,16 @@
     const x = (i) => padL + (i * (w - padL - padR)) / (pts.length - 1);
     const y = (v) => padT + ((max - v) * (h - padT - padB)) / (max - min);
 
-    ctx.strokeStyle = "#e5e7eb"; ctx.fillStyle = "#666";
+    ctx.strokeStyle = C.grid; ctx.fillStyle = C.text; ctx.lineWidth = 1;
     [min, (min + max) / 2, max].forEach((v) => {
       ctx.beginPath(); ctx.moveTo(padL, y(v)); ctx.lineTo(w - padR, y(v)); ctx.stroke();
       ctx.fillText(String(Math.round(v)), 2, y(v) + 4);
     });
-    ctx.strokeStyle = "#6b7280"; ctx.lineWidth = 1.5; ctx.beginPath();
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; ctx.beginPath();
     pts.forEach((p, i) => { if (i === 0) ctx.moveTo(x(i), y(p.distanceCm)); else ctx.lineTo(x(i), y(p.distanceCm)); });
     ctx.stroke();
     pts.forEach((p, i) => {
-      ctx.fillStyle = p.status === "taken" ? "#ef4444" : "#22c55e";
+      ctx.fillStyle = p.status === "taken" ? C.taken : C.free;
       ctx.beginPath(); ctx.arc(x(i), y(p.distanceCm), 3.5, 0, Math.PI * 2); ctx.fill();
     });
   }
@@ -135,11 +165,15 @@
   async function refreshSensors() {
     try {
       const d = await getJson("/latest-sensor");
+      health.server = true;
+      health.mqtt = !!d.mqttConnected;
+      health.fresh = typeof d.ageMs === "number" && d.ageMs < LIVE_MS;
       renderLatest(d); renderLive(d); renderSlots(d.slots);
       const h = await getJson("/sensor-history");
       drawChart(h.history);
       clearMsg("sensorError");
     } catch (e) {
+      health.server = false;
       showMsg("sensorError", "Cannot reach the dashboard server: " + e.message);
       $("liveDot").className = "dot off"; setText("liveText", "server unreachable");
     }
@@ -230,6 +264,7 @@
         return;
       }
 
+      health.chain = true;
       const count = (await contract.getCount()).toNumber();
       setText("count", count);
 
@@ -248,6 +283,7 @@
       renderRecords(count);
       clearMsg("chainError");
     } catch (err) {
+      health.chain = false;
       console.error("Chain refresh error:", err);
       showMsg("chainError", "Cannot read the local blockchain: " + (err && err.message ? err.message : err) +
         " — make sure `npm run node` is running and you ran `npm run deploy`.");
@@ -260,9 +296,32 @@
     try {
       await Promise.all([refreshSensors(), refreshChain()]);
       tick++;
-    } finally { busy = false; }
+    } finally { busy = false; renderSystem(); }
   }
 
+  // Sidebar links: highlight the section currently in view.
+  function setupNav() {
+    const links = Array.from(document.querySelectorAll(".nav a[href^='#']"));
+    const sections = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+    const mark = (id) => links.forEach((a) => {
+      if (a.getAttribute("href") === "#" + id) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    });
+    links.forEach((a) => a.addEventListener("click", () => mark(a.getAttribute("href").slice(1))));
+    if (!("IntersectionObserver" in window) || !sections.length) return;
+    const visible = new Map();
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => visible.set(e.target.id, e.isIntersecting ? e.intersectionRatio : 0));
+      // at the bottom of the page the last section wins even if it is short
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) { mark(sections[sections.length - 1].id); return; }
+      const best = sections.find((s) => (visible.get(s.id) || 0) > 0.25) || sections.find((s) => (visible.get(s.id) || 0) > 0);
+      if (best) mark(best.id);
+    }, { threshold: [0, 0.25, 0.5, 1] });
+    sections.forEach((s) => io.observe(s));
+  }
+
+  setupNav();
+  window.addEventListener("resize", () => getJson("/sensor-history").then((h) => drawChart(h.history)).catch(() => {}));
   setText("shownN", MAX_ROWS);
   $("filter").addEventListener("change", () => renderRecords(lastCount < 0 ? 0 : lastCount));
   refresh();
