@@ -54,7 +54,7 @@ Restarting `npm run node` resets the chain, so run `npm run deploy` again.
 The processor stores a reading only when a slot changes status; set `STORE_ALL=1` to store every reading.
 
 ## Dashboard
-Written so someone without a tech background can read it, with a short "How to read this page" at the top.
+Written so someone without a tech background can read it.
 - Locations: an "All lots" overview (free spots per location and floor), or one lot with every spot, floor by floor
 - What just happened: cars arriving and leaving, records saved to the log, and warnings when a record was edited
 - How busy is it: the share of spots in use over time, for the selected location

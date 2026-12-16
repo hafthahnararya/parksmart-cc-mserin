@@ -11,12 +11,11 @@ Written from the research brief in [`ui-research-prompt.md`](ui-research-prompt.
 | Operator | "Is everything running, is data fresh?" | Live pill, "What just happened" feed, technical details |
 | Reviewer | "Prove records are tamper-evident." | "Records untouched" KPI, tamper-proof log with blockchain receipts, change check |
 
-Written for someone without a tech background: a short "How to read this page" sits at the top, and
-technical detail (MQTT topic, contract address, blocks) is folded into "Technical details" at the bottom.
+Written for someone without a tech background: plain words for every state, and technical detail (MQTT topic, contract address, blocks) is folded into "Technical details" at the bottom.
 
 ## 2. Layout
 
-1. **Header**: title, live / log-offline / tamper pills, then the "How to read this page" steps.
+1. **Header**: title, then the live / log-offline / tamper pills.
 2. **Location tabs**: All lots, or one campus (BINUS Anggrek, Bekasi, Alam Sutera). The choice is kept in
    the URL hash (`#anggrek`) and mirrored in the sidebar.
 3. **KPI row**: parking spots, free right now (hero counter), cars parked, records untouched.

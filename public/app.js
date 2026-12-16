@@ -596,9 +596,6 @@
     const want = lotFromHash();
     if (want !== null && want !== selLot) { selLot = want; selZone = ""; rerender(); }
   });
-  const how = $("how");
-  if (localStorage.getItem("ps-how-closed") === "1") how.open = false;
-  how.addEventListener("toggle", () => localStorage.setItem("ps-how-closed", how.open ? "0" : "1"));
   setText("shownN", MAX_ROWS);
   $("filter").addEventListener("change", () => renderRecords(lastCount < 0 ? 0 : lastCount));
   refresh();
