@@ -1,34 +1,42 @@
-// ParkSmart dashboard (plain JS, no framework, no external CDN). Design rules: docs/DESIGN.md
+// ParkSmart dashboard (plain JS, no framework, no external CDN).
+// Sensor side: polls the server's MQTT subscriber cache. Chain side: reads the contract through the read-only /rpc proxy.
+// Scope: "All lots" overview, or one lot with its floors / sections (remembered in the URL hash, e.g. #anggrek).
 (function () {
   "use strict";
 
-  const SCAN_LAST = 50;       // newest on-chain records to load
+  const MAX_ROWS = 8;       // rows shown in the records table
+  const SCAN_LAST = 100;    // newest on-chain records to load
   const REFRESH_MS = 3000;
-  const LIVE_MS = 10000;      // a reading older than this means "stale"
-  const VERIFY_EVERY = 3;     // run /verify every N refreshes
-  const FEED_ITEMS = 8;
-  const THRESHOLD_CM = 120;   // ceiling sensor: closer than this = car present (sensorSim: taken 55-95, free 170-230)
-  const SVG_NS = "http://www.w3.org/2000/svg";
+  const LIVE_MS = 15000;    // "live" if the last MQTT reading is newer than this
+  const VERIFY_EVERY = 3;   // run /verify every N refreshes
+  const FEED_MAX = 40;
+  const CHART_POINTS = 40;
 
-  let provider = null;
-  let contract = null;
-  let currentAddress = null;
-  let busy = false;
-  let tick = 0;
-  let lastCount = -1;
-  const cache = new Map();      // chain index -> { slotId, hash, ts }  (records never change)
-  let verify = new Map();       // chain index -> { ok, status, distanceCm }
-  const health = { server: null, mqtt: null, fresh: null, chain: null };   // null = not checked yet
-  let receivedAt = null;        // ms epoch when the server received the latest reading
-  let history = [];
-  const prevStatus = new Map(); // slotId -> last rendered status (for the change highlight)
-  let hoverKey = null;          // chart point under the pointer, kept across re-renders
+  let provider = null, contract = null, currentAddress = null;
+  let busy = false, tick = 0, lastCount = -1;
+  const cache = new Map();      // chain index -> { slotId, hash, ts }  (slotId is the key "<lotId>/<slotId>")
+  let integrity = new Map();    // chain index -> true/false
+  let receipts = new Map();     // chain index -> { txHash, block } (from the processor's off-chain copy)
+  let lastSensor = null;        // last /latest-sensor payload
+  let lastHistory = [];
+  const samples = [];           // { t, lots: { lotId: [taken, total] } } one per refresh, for the busy-over-time chart
+  const SAMPLES_MAX = 240;      // 240 x 3 s = 12 minutes
 
-  const filters = { slot: "", status: "", integrity: "", q: "", rows: 10 };
+  // scope
+  // a hash that names a page section (#recordsCard) is a scroll target, not a lot
+  const lotFromHash = () => { const h = decodeURIComponent(location.hash.slice(1)); return h && document.getElementById(h) ? null : h; };
+  let selLot = lotFromHash() || "";                               // "" = all lots
+  let selZone = "";                                               // "" = all floors of the lot
 
-  // ---------------- helpers ----------------
+  // activity feed state
+  const feed = [];
+  const prevStatus = {};        // key -> "free" | "taken" (as seen by the browser)
+  const seenReadings = new Set();
+  const flagged = new Set();    // chain indexes already announced as tampered
+
   const $ = (id) => document.getElementById(id);
   const setText = (id, v) => { const e = $(id); if (e) e.textContent = String(v); };
+  const show = (id, on) => $(id).classList.toggle("hidden", !on);
 
   function mk(tag, text, cls) {
     const e = document.createElement(tag);
@@ -36,51 +44,12 @@
     if (cls) e.className = cls;
     return e;
   }
-  function svg(tag, attrs) {
-    const e = document.createElementNS(SVG_NS, tag);
-    Object.keys(attrs || {}).forEach((k) => e.setAttribute(k, attrs[k]));
-    return e;
-  }
-  function icon(name) {
-    const s = svg("svg", { class: "i", "aria-hidden": "true" });
-    s.appendChild(svg("use", { href: "#i-" + name }));
-    return s;
-  }
-  function showMsg(id, msg) { const e = $(id); e.style.display = "block"; e.textContent = msg; }
-  function clearMsg(id) { const e = $(id); e.style.display = "none"; e.textContent = ""; }
   function shortHash(h) { return typeof h === "string" && h.length > 20 ? h.slice(0, 8) + "…" + h.slice(-6) : (h || "-"); }
-  function fmtTime(v) { const d = new Date(v); return isNaN(d) ? "-" : d.toLocaleTimeString(); }
+  function fmtTime(v) { const d = new Date(v); return isNaN(d) ? "-" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
   function fmtDate(v) { const d = new Date(v); return isNaN(d) ? "-" : d.toLocaleString(); }
-  function ago(ms) {
-    if (!Number.isFinite(ms)) return "-";
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 5) return "just now";
-    if (s < 60) return s + "s ago";
-    const m = Math.floor(s / 60);
-    if (m < 60) return m + "m ago";
-    const h = Math.floor(m / 60);
-    return h < 24 ? h + "h ago" : Math.floor(h / 24) + "d ago";
-  }
-  // Compact form for tight spaces (slot tiles): "now", "39s", "4m", "2h".
-  function agoShort(ms) {
-    if (!Number.isFinite(ms)) return "-";
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 5) return "now";
-    if (s < 60) return s + "s";
-    const m = Math.floor(s / 60);
-    if (m < 60) return m + "m";
-    const h = Math.floor(m / 60);
-    return h < 24 ? h + "h" : Math.floor(h / 24) + "d";
-  }
-  // Elements with data-ts get their relative time re-written every second.
-  function timeEl(tag, ts, cls) {
-    const e = mk(tag, ago(Date.now() - ts), cls);
-    e.dataset.ts = String(ts);
-    e.title = fmtDate(ts);
-    if (tag === "time") e.dateTime = new Date(ts).toISOString();
-    return e;
-  }
-  function statusLabel(s) { return s === "free" ? "Free" : s === "taken" ? "Taken" : "Unknown"; }
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const byNum = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+  const lotOfKey = (key) => String(key).split("/")[0];
 
   async function getJson(url) {
     const r = await fetch(url, { cache: "no-store" });
@@ -91,11 +60,9 @@
   }
 
   function copyText(text, btn) {
-    const label = btn.querySelector("span");
-    const done = () => { const old = label.textContent; label.textContent = "Copied"; setTimeout(() => { label.textContent = old; }, 1200); };
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
-    } else fallbackCopy(text, done);
+    const done = () => { const old = btn.textContent; btn.textContent = "Copied"; setTimeout(() => { btn.textContent = old; }, 1200); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
   }
   function fallbackCopy(text, done) {
     const ta = document.createElement("textarea");
@@ -104,245 +71,336 @@
     document.body.removeChild(ta);
   }
 
-  // ---------------- status: freshness pill + sidebar ----------------
-  function renderFreshness() {
-    const pill = $("fresh"), dot = $("liveDot");
-    if (health.server === false) {
-      pill.className = "fresh down"; dot.className = "dot off"; setText("liveText", "Server unreachable");
-    } else if (receivedAt === null) {
-      pill.className = "fresh"; dot.className = "dot"; setText("liveText", health.server ? "No sensor data yet" : "Connecting…");
-    } else {
-      const age = Date.now() - receivedAt;
-      health.fresh = age < LIVE_MS;
-      if (health.fresh) { pill.className = "fresh ok"; dot.className = "dot on"; setText("liveText", "Live · updated " + ago(age)); }
-      else { pill.className = "fresh warn"; dot.className = "dot warn"; setText("liveText", "No data for " + ago(age).replace(" ago", "")); }
-    }
-  }
-
-  // Sidebar status reflects the real server, MQTT, sensor and chain state (never hardcoded).
-  let lastSystemText = "";
-  function renderSystem() {
-    const box = $("system"), dot = $("sysDot");
-    const problems = [];
-    if (health.server === false) problems.push("dashboard server unreachable");
-    else {
-      if (health.chain === false) problems.push("blockchain offline");
-      if (health.mqtt === false) problems.push("MQTT disconnected");
-      else if (health.fresh === false) problems.push("no recent sensor data");
-    }
-    let state, text;
-    if (health.server === null || health.chain === null) { state = ""; text = "Checking…"; }
-    else if (!problems.length) { state = "ok"; text = "System online"; }
-    else if (health.server === false || (health.chain === false && health.mqtt === false)) { state = "down"; text = "System offline"; }
-    else { state = "warn"; text = "Partly online"; }
-    const detail = problems.length ? problems.join(", ") : "Hardhat · MQTT";
-    // only touch the live region when something changed, so screen readers are not spammed
-    if (text + detail === lastSystemText) return;
-    lastSystemText = text + detail;
-    box.className = "system" + (state ? " " + state : "");
-    dot.className = "dot" + (state === "ok" ? " on" : state === "warn" ? " warn" : state === "down" ? " off" : "");
-    setText("sysText", text);
-    setText("sysDetail", detail);
-    box.title = detail;
-  }
-
-  // ---------------- sensor side (MQTT via server) ----------------
-  function renderKpis(slots, latest) {
-    const total = slots.length;
-    const free = slots.filter((s) => s.status === "free").length;
-    const taken = total - free;
-    setText("freeN", total ? free : "–");
-    setText("totalN", total || "–");
-    setText("takenN", total ? taken : "–");
-    $("occFree").style.flexGrow = String(free);
-    $("occTaken").style.flexGrow = String(taken);
-    setText("occText", total ? Math.round((free / total) * 100) + "% available · " + Math.round((taken / total) * 100) + "% occupied" : "Waiting for sensors…");
-    setText("takenText", total ? taken + " of " + total + " slots occupied" : " ");
-
-    const lastText = $("lastText");
-    lastText.textContent = "";
-    if (latest) {
-      setText("lastSlot", latest.slotId);
-      lastText.appendChild(document.createTextNode(statusLabel(latest.status) + (latest.distanceCm === null ? "" : " · " + latest.distanceCm + " cm") + " · "));
-      lastText.appendChild(timeEl("span", Date.parse(latest.timestamp) || receivedAt));
-    } else {
-      setText("lastSlot", "–");
-      lastText.textContent = "No reading yet";
-    }
-  }
-
-  function renderSlots(list) {
-    const box = $("slots");
-    if (!list.length) {
-      if (!box.firstChild) box.appendChild(mk("p", "No sensor has reported yet. Is `npm run sim` running?", "empty"));
-      return;
-    }
-    const empty = box.querySelector(".empty"); if (empty) empty.remove();
-    list.forEach((s) => {
-      let el = box.querySelector('[data-slot="' + CSS.escape(s.slotId) + '"]');
-      if (!el) {
-        el = mk("button", null, "slot");
-        el.type = "button";
-        el.dataset.slot = s.slotId;
-        el.appendChild(mk("span", s.slotId, "sid"));
-        el.appendChild(mk("span", null, "st"));
-        const meta = mk("span", null, "meta");
-        const dist = mk("span", null, "dist"); dist.title = "Distance measured by the slot sensor";
-        dist.append(icon("sensor"), mk("b"));
-        const when = mk("span", null, "when");
-        when.append(icon("clock"), mk("b"));
-        meta.append(dist, when);
-        el.appendChild(meta);
-        el.addEventListener("click", () => setFilter({ slot: filters.slot === s.slotId ? "" : s.slotId }));
-        box.appendChild(el);
-      }
-      const before = prevStatus.get(s.slotId);
-      if (before !== s.status) {
-        el.className = "slot " + s.status;
-        const st = el.querySelector(".st");
-        st.textContent = "";
-        st.appendChild(icon(s.status === "free" ? "check" : "car"));
-        st.appendChild(document.createTextNode(statusLabel(s.status)));
-        if (before !== undefined) {               // highlight changes, not the first paint
-          el.classList.add("changed");
-          setTimeout(() => el.classList.remove("changed"), 1600);
-        }
-        prevStatus.set(s.slotId, s.status);
-      }
-      const ts = Date.parse(s.timestamp);
-      const distEl = el.querySelector(".dist");
-      distEl.hidden = s.distanceCm === null;
-      distEl.querySelector("b").textContent = s.distanceCm === null ? "" : s.distanceCm + " cm";
-      const whenEl = el.querySelector(".when");
-      const whenB = whenEl.querySelector("b");
-      whenB.textContent = agoShort(Date.now() - ts);
-      whenB.dataset.ts = String(ts);
-      whenB.dataset.fmt = "short";
-      whenEl.title = "Last reading " + fmtDate(ts);
-      el.setAttribute("aria-pressed", filters.slot === s.slotId ? "true" : "false");
-      el.setAttribute("aria-label", s.slotId + ", " + statusLabel(s.status) + (filters.slot === s.slotId ? ", filtering records" : ", select to filter records"));
+  // ---------------- model: lots -> zones -> slots ----------------
+  // Combines the layout (names) with what MQTT actually delivered; lots/zones only seen on MQTT are added too.
+  function buildModel(d) {
+    const lots = new Map();
+    (d.layout || []).forEach((l) => lots.set(l.lotId, {
+      lotId: l.lotId, name: l.name, type: l.type,
+      zones: new Map(l.zones.map((z) => [z.zoneId, { zoneId: z.zoneId, name: z.name, slots: [] }])),
+    }));
+    (d.slots || []).forEach((s) => {
+      if (!lots.has(s.lotId)) lots.set(s.lotId, { lotId: s.lotId, name: s.lotId, type: "", zones: new Map() });
+      const lot = lots.get(s.lotId);
+      if (!lot.zones.has(s.zoneId)) lot.zones.set(s.zoneId, { zoneId: s.zoneId, name: s.zoneId, slots: [] });
+      lot.zones.get(s.zoneId).slots.push(s);
     });
-    // keep tiles in slot order (sensors report in random order); only move nodes when needed so focus is kept
-    const want = list.map((s) => s.slotId);
-    const have = Array.from(box.children).map((el) => el.dataset.slot);
-    if (want.join("|") !== have.join("|")) {
-      want.forEach((id) => box.appendChild(box.querySelector('[data-slot="' + CSS.escape(id) + '"]')));
-    }
+    const out = [];
+    lots.forEach((lot) => {
+      const zones = Array.from(lot.zones.values()).filter((z) => z.slots.length);
+      zones.forEach((z) => {
+        z.slots.sort((a, b) => byNum(a.slotId, b.slotId));
+        z.total = z.slots.length; z.taken = z.slots.filter((s) => s.occupied).length; z.free = z.total - z.taken;
+      });
+      const total = zones.reduce((n, z) => n + z.total, 0);
+      const taken = zones.reduce((n, z) => n + z.taken, 0);
+      out.push({ lotId: lot.lotId, name: lot.name, type: lot.type, zones, total, taken, free: total - taken });
+    });
+    return out.filter((l) => l.total);
   }
 
-  function renderFeed(hist) {
+  const inScope = (lotId) => !selLot || lotId === selLot;
+  let lotNames = {};            // lotId -> display name
+  function scopeName(model) {
+    if (!selLot) return "All lots";
+    const l = model.find((x) => x.lotId === selLot);
+    return l ? l.name : selLot;
+  }
+
+  function selectLot(lotId) {
+    selLot = lotId; selZone = "";
+    history.replaceState(null, "", lotId ? "#" + encodeURIComponent(lotId) : location.pathname);
+    rerender();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ---------------- activity feed ----------------
+  function pushEvent(kind, lotId, title, sub, time) {
+    feed.unshift({ kind, lotId, title, sub, time: time || new Date().toISOString() });
+    feed.length = Math.min(feed.length, FEED_MAX);
+  }
+  function renderFeed(model) {
     const ul = $("feed");
     ul.textContent = "";
-    const items = hist.slice(-FEED_ITEMS).reverse();
-    if (!items.length) { ul.appendChild(mk("li", "Waiting for the first reading…", "empty")); return; }
-    items.forEach((r) => {
-      const li = document.createElement("li");
-      const ic = mk("span", null, "ic " + r.status);
-      ic.appendChild(icon(r.status === "free" ? "check" : "car"));
-      const txt = document.createElement("span");
-      txt.appendChild(mk("b", r.slotId));
-      txt.appendChild(document.createTextNode(r.status === "free" ? " is now free" : " is now taken"));
-      txt.appendChild(mk("span", (r.distanceCm === null ? "no distance" : r.distanceCm + " cm") + " · " + fmtTime(r.timestamp), "meta"));
-      li.appendChild(ic); li.appendChild(txt); li.appendChild(timeEl("time", Date.parse(r.timestamp)));
+    setText("feedScope", scopeName(model));
+    const items = feed.filter((ev) => !ev.lotId || inScope(ev.lotId)).slice(0, 20);
+    if (!items.length) {
+      const li = mk("li", "Waiting for the first slot change…", "empty"); li.style.display = "block";
+      ul.appendChild(li); return;
+    }
+    items.forEach((ev) => {
+      const li = mk("li", null, ev.kind);
+      li.appendChild(mk("span", null, "dot"));
+      const body = mk("div");
+      body.appendChild(mk("b", ev.title));
+      body.appendChild(mk("small", !selLot && ev.lotId ? (lotNames[ev.lotId] || ev.lotId) + " · " + ev.sub : ev.sub));
+      li.appendChild(body);
+      li.appendChild(mk("time", fmtTime(ev.time)));
       ul.appendChild(li);
     });
   }
 
-  // Scatter of the last readings over time (no connecting line: consecutive readings come from different slots).
-  function drawChart() {
-    const host = $("chart"), wrap = $("chartWrap"), tip = $("tooltip");
-    const w = wrap.clientWidth, h = wrap.clientHeight;
-    host.textContent = "";
-    if (!w || !h) return;
-    host.setAttribute("viewBox", "0 0 " + w + " " + h);
+  // Turn new MQTT readings into "B1-03 → Taken" events (first reading of a slot only sets its baseline).
+  function trackChanges(hist, zoneNames) {
+    (hist || []).forEach((r) => {
+      const id = r.key + "|" + r.timestamp;
+      if (seenReadings.has(id)) return;
+      seenReadings.add(id);
+      const before = prevStatus[r.key];
+      prevStatus[r.key] = r.status;
+      if (before && before !== r.status) {
+        pushEvent(r.status, r.lotId, r.status === "taken" ? "A car parked at " + r.slotId : r.slotId + " is free again",
+          zoneNames[r.lotId + "/" + r.zoneId] || r.zoneId, r.timestamp);
+      }
+    });
+    if (seenReadings.size > 2000) seenReadings.clear(); // history holds 150, so old ids are never needed
+  }
 
-    const pts = history.filter((p) => typeof p.distanceCm === "number" && !isNaN(Date.parse(p.timestamp)));
-    const padL = 40, padR = 12, padT = 12, padB = 26;
-    const maxV = Math.max(250, ...pts.map((p) => p.distanceCm + 10));   // fixed domain: no rescaling jitter
-    const y = (v) => padT + ((maxV - v) * (h - padT - padB)) / maxV;
+  // ---------------- navigation ----------------
+  function renderNav(model) {
+    const entries = [{ lotId: "", name: "All lots", free: model.reduce((n, l) => n + l.free, 0), total: model.reduce((n, l) => n + l.total, 0) }].concat(model);
 
-    [0, 50, 100, 150, 200, 250].filter((v) => v <= maxV).forEach((v) => {
-      host.appendChild(svg("line", { class: v === 0 ? "baseline" : "gridline", x1: padL, x2: w - padR, y1: y(v), y2: y(v) }));
-      const t = svg("text", { class: "axis-label", x: padL - 8, y: y(v) + 4, "text-anchor": "end" });
-      t.textContent = String(v);
-      host.appendChild(t);
+    const nav = $("lotNav");
+    Array.from(nav.querySelectorAll("a")).forEach((a) => a.remove());
+    entries.forEach((l) => {
+      const a = mk("a", null, l.lotId === selLot ? "on" : "");
+      a.href = l.lotId ? "#" + encodeURIComponent(l.lotId) : "#";
+      a.appendChild(mk("span", l.name));
+      a.appendChild(mk("span", l.free + " free", "badge"));
+      a.dataset.lot = l.lotId;
+      nav.appendChild(a);
     });
 
-    if (pts.length < 2) {
-      const t = svg("text", { class: "axis-label", x: w / 2, y: h / 2, "text-anchor": "middle" });
-      t.textContent = "Waiting for at least 2 readings…";
-      host.appendChild(t);
+    const tabs = $("lotTabs");
+    tabs.textContent = "";
+    entries.forEach((l) => {
+      const b = mk("button", l.name, "tab" + (l.lotId === selLot ? " on" : ""));
+      b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(l.lotId === selLot));
+      b.appendChild(mk("small", l.free + "/" + l.total));
+      b.dataset.lot = l.lotId;
+      tabs.appendChild(b);
+    });
+  }
+
+  // ---------------- sensor side (MQTT via server) ----------------
+  function tamperedKeys() {
+    const s = new Set();
+    integrity.forEach((ok, i) => { if (!ok && cache.has(i)) s.add(cache.get(i).slotId); });
+    return s;
+  }
+
+  function renderHeader(d, model) {
+    const lot = model.find((l) => l.lotId === selLot);
+    setText("lotTitle", lot ? lot.name + (lot.type ? " · " + lot.type.toLowerCase() : "") + " · " + lot.zones.length + " floors / sections"
+      : model.length + " parking locations, updated live");
+    setText("sideLot", lot ? lot.name : "Parking network");
+    setText("topic", d.topic || "-");
+    setText("latestUpdatedAt", d.updatedAt ? fmtTime(d.updatedAt) : "-");
+    setText("mqttState", d.mqttConnected ? "connected" : "disconnected");
+
+    const pill = $("livePill");
+    if (!d.mqttConnected) { pill.className = "pill down"; setText("liveText", "Can't reach the sensors"); }
+    else if (d.ageMs === null || d.ageMs === undefined) { pill.className = "pill"; setText("liveText", "Waiting for sensors…"); }
+    else if (d.ageMs < LIVE_MS) { pill.className = "pill live"; setText("liveText", "Live · sensors reporting"); }
+    else { pill.className = "pill warn"; setText("liveText", "No sensor news for " + Math.round(d.ageMs / 1000) + "s"); }
+  }
+
+  function renderKpis(model) {
+    const lots = model.filter((l) => inScope(l.lotId));
+    const total = lots.reduce((n, l) => n + l.total, 0);
+    const taken = lots.reduce((n, l) => n + l.taken, 0);
+    const free = total - taken;
+    const zones = lots.reduce((n, l) => n + l.zones.length, 0);
+    setText("totalN", total || "-");
+    setText("totalSub", total ? (selLot ? "on " + zones + " floors / sections" : "in " + lots.length + " locations") : "waiting for sensors");
+    setText("freeN", total ? free : "-");
+    setText("freeSub", total ? pct(free, total) + "% of spots are free" : "-");
+    setText("takenN", total ? taken : "-");
+    setText("takenSub", total ? pct(taken, total) + "% full" : "-");
+  }
+
+  function occBar(taken, total) {
+    const o = mk("div", null, "occ"); o.title = pct(taken, total) + "% occupied";
+    const f = mk("div"); f.style.width = pct(taken, total) + "%"; o.appendChild(f);
+    return o;
+  }
+
+  function slotCard(s, alerts) {
+    const alert = alerts.has(s.key);
+    const el = mk("div", null, "slot " + (alert ? "alert" : s.status));
+    el.appendChild(mk("div", s.slotId, "id"));
+    el.appendChild(mk("div", alert ? "Record changed" : s.status === "taken" ? "Car parked" : "Free", "st"));
+    const low = typeof s.batteryPct === "number" && s.batteryPct < 20;
+    if (low) el.appendChild(mk("div", "Sensor battery low", "meta"));
+    el.title = "Spot " + s.slotId + (alert ? " — one of its saved records was edited after saving" : "") +
+      "\nSensor distance: " + (s.distanceCm === null ? "-" : s.distanceCm + " cm") +
+      (typeof s.batteryPct === "number" ? " · battery " + Math.round(s.batteryPct) + "%" : "") + "\nLast update: " + fmtTime(s.timestamp);
+    return el;
+  }
+
+  // All lots: one card per lot with a bar per floor / section. One lot: every floor with its slot grid.
+  function renderSlots(model) {
+    const box = $("slots");
+    const chips = $("zoneChips");
+    box.textContent = ""; chips.textContent = "";
+    if (!model.length) {
+      const e = mk("div", null, "empty");
+      e.append("No sensor message yet… (is ", mk("span", "npm run sensor", "mono"), " running?)");
+      box.appendChild(e); return;
+    }
+    const alerts = tamperedKeys();
+
+    if (!selLot) {
+      setText("slotsTitle", "Where can I park?");
+      setText("slotsSub", "Free spots per location and floor. Pick one to see every spot.");
+      const grid = mk("div", null, "lots");
+      model.forEach((l) => {
+        const c = mk("button", null, "lot"); c.type = "button";
+        const lt = mk("div", null, "lt"); lt.append(mk("b", l.name), mk("span", l.type || l.lotId)); c.appendChild(lt);
+        const big = mk("div", l.free, "big"); big.appendChild(mk("small", " free of " + l.total)); c.appendChild(big);
+        c.appendChild(occBar(l.taken, l.total));
+        l.zones.forEach((z) => {
+          const r = mk("div", null, "zr");
+          r.append(mk("span", z.name), occBar(z.taken, z.total), mk("em", z.free + " free"));
+          c.appendChild(r);
+        });
+        const bad = l.zones.reduce((n, z) => n + z.slots.filter((s) => alerts.has(s.key)).length, 0);
+        c.appendChild(mk("div", bad ? bad + " spot(s) with a changed record · see spots →" : "See every spot →", "go"));
+        c.dataset.lot = l.lotId;
+        grid.appendChild(c);
+      });
+      box.appendChild(grid);
       return;
     }
 
-    const t0 = Date.parse(pts[0].timestamp), t1 = Date.parse(pts[pts.length - 1].timestamp);
-    const span = Math.max(1, t1 - t0);
-    const x = (ts) => padL + 8 + ((ts - t0) * (w - padL - padR - 16)) / span;
-
-    [t0, t0 + span / 2, t1].forEach((ts, i) => {
-      const t = svg("text", { class: "axis-label", x: x(ts), y: h - 6, "text-anchor": i === 0 ? "start" : i === 2 ? "end" : "middle" });
-      t.textContent = fmtTime(ts);
-      host.appendChild(t);
+    const lot = model.find((l) => l.lotId === selLot);
+    if (!lot) { box.appendChild(mk("div", "No sensor messages from this location yet.", "empty")); return; }
+    setText("slotsTitle", "Where can I park in " + lot.name + "?");
+    setText("slotsSub", "Each box is one parking spot, grouped by floor.");
+    if (selZone && !lot.zones.some((z) => z.zoneId === selZone)) selZone = "";
+    [{ zoneId: "", name: "All floors" }].concat(lot.zones).forEach((z) => {
+      const b = mk("button", z.zoneId ? z.zoneId : z.name, "chip" + (z.zoneId === selZone ? " on" : ""));
+      b.type = "button"; b.title = z.name; b.dataset.zone = z.zoneId;
+      chips.appendChild(b);
     });
-
-    host.appendChild(svg("line", { class: "threshold", x1: padL, x2: w - padR, y1: y(THRESHOLD_CM), y2: y(THRESHOLD_CM) }));
-    const tl = svg("text", { class: "threshold-label", x: w - padR, y: y(THRESHOLD_CM) - 6, "text-anchor": "end" });
-    tl.textContent = THRESHOLD_CM + " cm: car detected below";
-    host.appendChild(tl);
-
-    const show = (p, cx, cy, mark) => {
-      tip.textContent = "";
-      tip.appendChild(mk("strong", p.distanceCm + " cm"));
-      tip.appendChild(document.createTextNode(p.slotId + " · " + statusLabel(p.status) + " · " + fmtTime(p.timestamp)));
-      tip.style.left = Math.min(Math.max(cx, 70), w - 70) + "px";
-      tip.style.top = cy + "px";
-      tip.classList.add("show");
-      host.querySelectorAll(".pt.hot").forEach((e) => e.classList.remove("hot"));
-      mark.classList.add("hot");
-    };
-    const hide = () => { tip.classList.remove("show"); host.querySelectorAll(".pt.hot").forEach((e) => e.classList.remove("hot")); };
-
-    let hoverFound = false;
-    pts.forEach((p) => {
-      const cx = x(Date.parse(p.timestamp)), cy = y(p.distanceCm);
-      const dim = filters.slot && p.slotId !== filters.slot;
-      // free = circle, taken = square: shape is a second channel besides color
-      const mark = p.status === "taken"
-        ? svg("rect", { class: "pt taken" + (dim ? " dim" : ""), x: cx - 5, y: cy - 5, width: 10, height: 10, rx: 2 })
-        : svg("circle", { class: "pt free" + (dim ? " dim" : ""), cx, cy, r: 5.5 });
-      const key = p.slotId + "|" + p.timestamp;
-      const hit = svg("circle", { class: "hit", cx, cy, r: 12, tabindex: "0", role: "img",
-        "aria-label": p.slotId + " " + statusLabel(p.status) + ", " + p.distanceCm + " centimetres at " + fmtTime(p.timestamp) });
-      hit.addEventListener("pointerenter", () => { hoverKey = key; show(p, cx, cy, mark); });
-      hit.addEventListener("focus", () => { hoverKey = key; show(p, cx, cy, mark); });
-      hit.addEventListener("pointerleave", () => { hoverKey = null; hide(); });
-      hit.addEventListener("blur", () => { hoverKey = null; hide(); });
-      host.appendChild(mark);
-      host.appendChild(hit);
-      if (hoverKey === key) { hoverFound = true; show(p, cx, cy, mark); }
+    lot.zones.filter((z) => !selZone || z.zoneId === selZone).forEach((z) => {
+      const sec = mk("div", null, "zone");
+      const h = mk("div", null, "zone-h");
+      h.append(mk("span", z.zoneId, "code"), mk("b", z.name), occBar(z.taken, z.total));
+      const fr = mk("span", null, "free"); fr.append(mk("strong", z.free), " free / " + z.total); h.appendChild(fr);
+      sec.appendChild(h);
+      const grid = mk("div", null, "slots compact");
+      z.slots.forEach((s) => grid.appendChild(slotCard(s, alerts)));
+      sec.appendChild(grid);
+      box.appendChild(sec);
     });
-    if (!hoverFound) tip.classList.remove("show");
+  }
+
+  function renderLatest(hist, zoneNames) {
+    const box = $("latestSensor");
+    box.textContent = "";
+    const r = hist.filter((x) => inScope(x.lotId)).slice(-1)[0];
+    if (!r) { box.className = "empty"; box.textContent = "Waiting for the first sensor message…"; setText("latestTime", "-"); return; }
+    box.className = "";
+    const where = (zoneNames[r.lotId + "/" + r.zoneId] || r.zoneId) + ", " + (lotNames[r.lotId] || r.lotId);
+    const p = mk("p", null, "sentence");
+    p.append("The sensor in spot ", mk("b", r.slotId), " (" + where + ") measured ",
+      mk("b", r.distanceCm === null ? "an unknown distance" : r.distanceCm + " cm"), " to the nearest object, so ",
+      mk("b", r.status === "taken" ? "a car is parked there." : "the spot is empty."));
+    box.appendChild(p);
+    const t = mk("table", null, "kv");
+    const row = (label, text) => { const tr = document.createElement("tr"); tr.append(mk("td", label, "muted"), mk("td", text)); t.appendChild(tr); };
+    row("Why the distance?", "The sensor looks down from the ceiling: a car roof is close, an empty floor is far.");
+    row("Sensor battery", typeof r.batteryPct === "number" ? Math.round(r.batteryPct) + "%" : "-");
+    row("Reported at", fmtDate(r.timestamp));
+    box.appendChild(t);
+    setText("latestTime", fmtTime(r.timestamp));
+  }
+
+  function recordSample(model) {
+    const lots = {};
+    model.forEach((l) => { lots[l.lotId] = [l.taken, l.total]; });
+    samples.push({ t: Date.now(), lots });
+    while (samples.length > SAMPLES_MAX) samples.shift();
+  }
+
+  function busyShare(sample) {
+    let taken = 0, total = 0;
+    Object.keys(sample.lots).forEach((id) => { if (inScope(id)) { taken += sample.lots[id][0]; total += sample.lots[id][1]; } });
+    return total ? (taken / total) * 100 : null;
+  }
+
+  function drawChart() {
+    const c = $("chart");
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const ctx = c.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const css = getComputedStyle(document.documentElement);
+    const v = (name, fallback) => (css.getPropertyValue(name) || "").trim() || fallback;
+    const C = { grid: v("--grid", "#e8e4dc"), text: v("--text-3", "#5f6268"), line: v("--chart-line", "#0b4fa3"), fill: v("--chart-fill", "rgba(11,79,163,.1)") };
+    ctx.font = "12px Barlow, Segoe UI, system-ui, Arial";
+
+    const pts = samples.map((sm) => ({ t: sm.t, v: busyShare(sm) })).filter((p) => p.v !== null);
+    setText("busyNow", pts.length ? Math.round(pts[pts.length - 1].v) + "% full" : "-");
+    if (pts.length < 2) { ctx.fillStyle = C.text; ctx.fillText("Collecting the first few seconds of data…", 10, 20); return; }
+
+    const padL = 38, padR = 10, padT = 10, padB = 22;
+    const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+    const x = (t) => padL + ((t - t0) * (w - padL - padR)) / Math.max(1, t1 - t0);
+    const y = (v) => padT + ((100 - v) * (h - padT - padB)) / 100;
+
+    ctx.strokeStyle = C.grid; ctx.fillStyle = C.text; ctx.lineWidth = 1;
+    [0, 50, 100].forEach((v) => {
+      ctx.beginPath(); ctx.moveTo(padL, y(v)); ctx.lineTo(w - padR, y(v)); ctx.stroke();
+      ctx.fillText(v + "%", 2, y(v) + 4);
+    });
+    ctx.fillText(fmtTime(t0).slice(0, 5), padL, h - 6);
+    const nowLabel = "now"; ctx.fillText(nowLabel, w - padR - ctx.measureText(nowLabel).width, h - 6);
+
+    ctx.beginPath();
+    pts.forEach((p, i) => { if (i === 0) ctx.moveTo(x(p.t), y(p.v)); else ctx.lineTo(x(p.t), y(p.v)); });
+    ctx.lineTo(x(t1), y(0)); ctx.lineTo(x(t0), y(0)); ctx.closePath();
+    ctx.fillStyle = C.fill; ctx.fill();
+    ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.beginPath();
+    pts.forEach((p, i) => { if (i === 0) ctx.moveTo(x(p.t), y(p.v)); else ctx.lineTo(x(p.t), y(p.v)); });
+    ctx.stroke();
+    const last = pts[pts.length - 1];
+    ctx.fillStyle = C.line; ctx.beginPath(); ctx.arc(x(last.t), y(last.v), 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function zoneNameMap(d) {
+    const m = {};
+    (d.layout || []).forEach((l) => l.zones.forEach((z) => { m[l.lotId + "/" + z.zoneId] = z.name; }));
+    return m;
+  }
+
+  // Redraw everything from the cached data (used after a lot / floor switch too).
+  function rerender() {
+    if (!lastSensor) return;
+    const model = buildModel(lastSensor);
+    const zn = zoneNameMap(lastSensor);
+    lotNames = {}; model.forEach((l) => { lotNames[l.lotId] = l.name; });
+    renderNav(model); renderHeader(lastSensor, model); renderKpis(model); renderSlots(model);
+    renderLatest(lastHistory, zn); drawChart(); renderFeed(model);
+    fillFilter(); renderRecords(lastCount < 0 ? 0 : lastCount);
   }
 
   async function refreshSensors() {
     try {
       const d = await getJson("/latest-sensor");
-      health.server = true;
-      health.mqtt = !!d.mqttConnected;
-      receivedAt = typeof d.ageMs === "number" ? Date.now() - d.ageMs : null;
-      setText("mqttState", d.mqttConnected ? "connected" : "disconnected");
-      renderKpis(d.slots || [], d.latest);
-      renderSlots(d.slots || []);
       const h = await getJson("/sensor-history");
-      history = h.history || [];
-      renderFeed(history);
-      drawChart();
-      clearMsg("sensorError");
+      lastSensor = d; lastHistory = h.history || [];
+      trackChanges(lastHistory, zoneNameMap(d));
+      show("sensorError", false);
     } catch (e) {
-      health.server = false;
-      showMsg("sensorError", "Cannot reach the dashboard server: " + e.message);
+      $("sensorError").textContent = "This page lost contact with the ParkSmart server. It will keep retrying. (" + e.message + ")";
+      show("sensorError", true);
+      $("livePill").className = "pill down"; setText("liveText", "Server not reachable");
     }
-    renderFreshness();
   }
 
   // ---------------- chain side ----------------
@@ -353,301 +411,196 @@
       provider = new window.ethers.providers.JsonRpcProvider("/rpc", { name: "hardhat", chainId: 31337 });
       contract = new window.ethers.Contract(info.address, info.abi, provider);
       currentAddress = info.address;
-      cache.clear(); verify = new Map(); lastCount = -1;
+      cache.clear(); integrity = new Map(); receipts = new Map(); flagged.clear(); lastCount = -1;
       setText("contractAddr", info.address);
     }
+  }
+
+  function fillFilter() {
+    const sel = $("filter");
+    const keep = sel.value;
+    const ids = Array.from(new Set(Array.from(cache.values()).map((r) => r.slotId).filter((k) => inScope(lotOfKey(k))))).sort(byNum);
+    const have = Array.from(sel.options).slice(1).map((o) => o.value);
+    if (ids.join("|") === have.join("|")) return;
+    while (sel.options.length > 1) sel.remove(1);
+    ids.forEach((id) => { const o = document.createElement("option"); o.value = id; o.textContent = selLot ? id.slice(selLot.length + 1) : id; sel.appendChild(o); });
+    sel.value = ids.indexOf(keep) >= 0 ? keep : "";
+  }
+
+  function renderRecords(count, message) {
+    const tbody = $("records");
+    tbody.textContent = "";
+    const filter = $("filter").value;
+    const rows = [];
+    for (let i = count - 1; i >= Math.max(0, count - SCAN_LAST); i--) {
+      const r = cache.get(i);
+      if (r && inScope(lotOfKey(r.slotId)) && (!filter || r.slotId === filter)) rows.push({ i, r });
+      if (rows.length >= MAX_ROWS) break;
+    }
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      const td = mk("td", message || (count === 0 ? "Nothing saved yet. Records appear when a car arrives or leaves." : "Nothing saved for this location yet."), "empty");
+      td.colSpan = 6; tr.appendChild(td); tbody.appendChild(tr);
+      return;
+    }
+    rows.forEach(({ i, r }) => {
+      const tr = document.createElement("tr");
+      tr.appendChild(mk("td", i, "muted"));
+      const tdSpot = mk("td", r.slotId.split("/").slice(1).join("/"), "slotc");
+      if (!selLot) tdSpot.appendChild(mk("small", lotNames[lotOfKey(r.slotId)] || lotOfKey(r.slotId)));
+      tr.appendChild(tdSpot);
+      tr.appendChild(mk("td", fmtTime(r.ts * 1000)));
+      const tdHash = document.createElement("td");
+      const hs = mk("span", shortHash(r.hash), "mono"); hs.title = r.hash;
+      const btn = mk("button", "Copy", "copy"); btn.type = "button";
+      btn.addEventListener("click", () => copyText(r.hash, btn));
+      tdHash.append(hs, " ", btn);
+      tr.appendChild(tdHash);
+      const rc = receipts.get(i);
+      const tdTx = document.createElement("td");
+      if (rc) {
+        const tx = mk("span", "Block " + (rc.block === null ? "?" : rc.block) + " · " + shortHash(rc.txHash), "mono");
+        tx.title = "Transaction " + rc.txHash;
+        const b2 = mk("button", "Copy", "copy"); b2.type = "button";
+        b2.addEventListener("click", () => copyText(rc.txHash, b2));
+        tdTx.append(tx, " ", b2);
+      } else tdTx.appendChild(mk("span", "-", "muted"));
+      tr.appendChild(tdTx);
+      const v = integrity.get(i);
+      const tdS = document.createElement("td");
+      tdS.appendChild(mk("span", v === undefined ? "Checking…" : v ? "Untouched" : "Changed!", "tag " + (v === undefined ? "wait" : v ? "ok" : "bad")));
+      tr.appendChild(tdS);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderIntegrity(v) {
+    if (!v) {
+      ["integPct", "integOk", "integBad", "integTotal", "verifiedN"].forEach((id) => setText(id, "-"));
+      setText("verifiedSub", "log not running yet");
+      $("verifiedSub").className = "";
+      $("donut").style.setProperty("--p", 0);
+      show("tamperPill", false);
+      return;
+    }
+    const bad = v.total - v.verified;
+    const p = v.total ? Math.round((v.verified / v.total) * 1000) / 10 : 0;
+    setText("integPct", v.total ? p + "%" : "-");
+    setText("integOk", v.verified); setText("integBad", bad); setText("integTotal", v.total);
+    $("donut").style.setProperty("--p", v.total ? p : 0);
+    setText("verifiedN", v.verified + "/" + v.total);
+    setText("verifiedSub", bad ? bad + " record(s) were edited after saving" : v.total ? "nothing has been edited" : "nothing saved yet");
+    $("verifiedSub").className = bad ? "bad" : "";
+    show("tamperPill", bad > 0);
+    setText("tamperText", bad + " record" + (bad === 1 ? " was" : "s were") + " changed");
   }
 
   async function refreshIntegrity() {
     try {
       const v = await getJson("/verify");
-      verify = new Map(v.results.map((x) => [x.index, { ok: x.ok, status: x.status || null, distanceCm: x.distanceCm }]));
-      const bad = v.total - v.verified;
-      const el = $("integrity");
-      el.textContent = v.verified + " / " + v.total;
-      el.className = "value " + (bad ? "bad" : "ok");
-      setText("integrityText", bad ? bad + " tampered record" + (bad > 1 ? "s" : "") + " found" : "All checked match the chain · newest " + v.total);
+      integrity = new Map(v.results.map((x) => [x.index, x.ok]));
+      receipts = new Map(v.results.filter((x) => x.txHash).map((x) => [x.index, { txHash: x.txHash, block: x.block }]));
+      v.results.forEach((x) => {
+        if (!x.ok && !flagged.has(x.index)) {
+          flagged.add(x.index);
+          const key = cache.has(x.index) ? cache.get(x.index).slotId : "";
+          pushEvent("tamper", key ? lotOfKey(key) : "", "Warning: a saved record for " + (key ? key.split("/")[1] : "a spot") + " was edited",
+            "Record #" + x.index + " no longer matches its fingerprint");
+        }
+      });
+      renderIntegrity(v);
     } catch (_) {
-      $("integrity").textContent = "–"; $("integrity").className = "value";
-      setText("integrityText", "Integrity check unavailable");
+      renderIntegrity(null);
     }
+  }
+
+  function chainDown(message) {
+    setText("block", "-"); setText("count", "-");
+    $("chainError").textContent = message; show("chainError", true);
+    show("chainPill", true); $("chainPill").className = "pill down";
+    renderIntegrity(null);
+    lastCount = -1;
   }
 
   async function refreshChain() {
     try {
       await ensureContract();
       const block = await provider.getBlockNumber();
-      setText("block", block.toLocaleString());
+      setText("block", block);
 
       if ((await provider.getCode(currentAddress)) === "0x") {
-        health.chain = false;
-        setText("count", "–");
-        showMsg("chainError", "No contract found at " + currentAddress + ". Hardhat was probably restarted: run `npm run deploy` again.");
-        renderRecords(0);
+        chainDown("The tamper-proof log was restarted and needs to be set up again. (Developers: run npm run deploy.)");
         return;
       }
 
-      health.chain = true;
       const count = (await contract.getCount()).toNumber();
-      setText("count", count.toLocaleString());
+      setText("count", count);
 
-      if (count < lastCount) { cache.clear(); verify = new Map(); }   // chain was reset
+      if (count < lastCount) { cache.clear(); integrity = new Map(); receipts = new Map(); flagged.clear(); }   // chain was reset
       const first = Math.max(0, count - SCAN_LAST);
       const missing = [];
       for (let i = first; i < count; i++) if (!cache.has(i)) missing.push(i);
       const got = await Promise.all(missing.map((i) => contract.getRecord(i)));
-      got.forEach((rec, k) => cache.set(missing[k], { slotId: rec[0], hash: rec[1], ts: rec[2].toNumber() }));
+      const announce = lastCount >= 0;
+      got.forEach((rec, k) => {
+        const row = { slotId: rec[0], hash: rec[1], ts: rec[2].toNumber() };
+        cache.set(missing[k], row);
+        if (announce) pushEvent("chain", lotOfKey(row.slotId), "Saved " + row.slotId.split("/").slice(1).join("/") + " to the tamper-proof log",
+          "record #" + missing[k], row.ts * 1000);
+      });
 
       const countChanged = count !== lastCount;
       lastCount = count;
       if (tick % VERIFY_EVERY === 0 || countChanged) await refreshIntegrity();
-
-      fillSlotFilter(count);
-      renderRecords(count);
-      clearMsg("chainError");
+      show("chainError", false); show("chainPill", false);
     } catch (err) {
-      health.chain = false;
-      console.error("Chain refresh error:", err);
-      showMsg("chainError", "Cannot read the local blockchain: " + (err && err.message ? err.message : err) +
-        ". Make sure `npm run node` is running and you ran `npm run deploy`.");
+      const m = String(err && err.message ? err.message : err);
+      const offline = /status=502|ECONNREFUSED|timeout talking to Hardhat/.test(m);
+      if (!offline) console.error("Chain refresh error:", err); // an offline chain is shown in the UI, no need to flood the console
+      chainDown(offline
+        ? "The tamper-proof log is not running on this computer, so no records can be shown yet. (Developers: run npm run node, npm run deploy and npm run processor.)"
+        : "The tamper-proof log could not be read: " + m.slice(0, 200));
     }
   }
 
-  // ---------------- records: filters ----------------
-  function loadedRows(count) {
-    const rows = [];
-    for (let i = count - 1; i >= Math.max(0, count - SCAN_LAST); i--) {
-      const r = cache.get(i);
-      if (r) rows.push({ i, r, v: verify.get(i) });
-    }
-    return rows;
-  }
-
-  function matches(row, ignore) {
-    if (filters.slot && ignore !== "slot" && row.r.slotId !== filters.slot) return false;
-    if (filters.status && (!row.v || row.v.status !== filters.status)) return false;
-    if (filters.integrity === "ok" && !(row.v && row.v.ok === true)) return false;
-    if (filters.integrity === "bad" && !(row.v && row.v.ok === false)) return false;
-    if (filters.q && !row.r.hash.toLowerCase().includes(filters.q)) return false;
-    return true;
-  }
-
-  function fillSlotFilter(count) {
-    const sel = $("filter");
-    const counts = new Map();
-    loadedRows(count).filter((row) => matches(row, "slot")).forEach((row) => counts.set(row.r.slotId, (counts.get(row.r.slotId) || 0) + 1));
-    const ids = Array.from(new Set(Array.from(cache.values()).map((r) => r.slotId).concat(filters.slot ? [filters.slot] : []))).sort();
-    const wanted = ids.map((id) => id + " (" + (counts.get(id) || 0) + ")");
-    const have = Array.from(sel.options).slice(1).map((o) => o.textContent);
-    if (wanted.join("|") !== have.join("|")) {
-      while (sel.options.length > 1) sel.remove(1);
-      ids.forEach((id, k) => { const o = document.createElement("option"); o.value = id; o.textContent = wanted[k]; sel.appendChild(o); });
-    }
-    sel.value = filters.slot;
-  }
-
-  function renderRecords(count) {
-    const tbody = $("records");
-    tbody.textContent = "";
-    const all = loadedRows(count);
-    const matching = all.filter((row) => matches(row));
-    const rows = matching.slice(0, filters.rows);
-    setText("shownN", rows.length);
-    setText("matchN", matching.length);
-
-    if (!rows.length) {
-      const tr = document.createElement("tr");
-      const td = mk("td", count === 0 ? "No on-chain records yet." : "No records match these filters.", "empty-row");
-      td.colSpan = 6;
-      if (count > 0 && hasFilters()) {
-        td.appendChild(document.createTextNode(" "));
-        const b = mk("button", "Clear filters", "btn link"); b.type = "button";
-        b.addEventListener("click", clearFilters);
-        td.appendChild(b);
-      }
-      tr.appendChild(td); tbody.appendChild(tr);
-      return;
-    }
-    rows.forEach(({ i, r, v }) => {
-      const tr = document.createElement("tr");
-      if (v && v.ok === false) tr.className = "tampered";
-      tr.appendChild(mk("td", i, "r num"));
-
-      const tdSlot = document.createElement("td"); tdSlot.appendChild(mk("span", r.slotId, "chip")); tr.appendChild(tdSlot);
-
-      const tdSt = document.createElement("td");
-      if (v && v.status) {
-        const t = mk("span", null, "tag " + v.status);
-        t.appendChild(icon(v.status === "free" ? "check" : "car"));
-        t.appendChild(document.createTextNode(statusLabel(v.status) + (Number.isFinite(v.distanceCm) ? " · " + v.distanceCm + " cm" : "")));
-        tdSt.appendChild(t);
-      } else tdSt.appendChild(mk("span", "–", "tag muted"));
-      tr.appendChild(tdSt);
-
-      const tdHash = document.createElement("td");
-      const wrap = mk("span", null, "hashcell");
-      const hs = mk("span", shortHash(r.hash), "mono"); hs.title = r.hash;
-      const btn = mk("button", null, "btn icon"); btn.type = "button";
-      btn.setAttribute("aria-label", "Copy full hash of record " + i);
-      btn.appendChild(icon("copy")); btn.appendChild(mk("span", "Copy"));
-      btn.addEventListener("click", () => copyText(r.hash, btn));
-      wrap.appendChild(hs); wrap.appendChild(btn); tdHash.appendChild(wrap);
-      tr.appendChild(tdHash);
-
-      const tdTime = document.createElement("td");
-      tdTime.appendChild(timeEl("time", r.ts * 1000, "num"));
-      tr.appendChild(tdTime);
-
-      const tdInt = document.createElement("td");
-      if (!v) tdInt.appendChild(mk("span", "Not checked", "tag muted"));
-      else {
-        const t = mk("span", null, "tag " + (v.ok ? "ok" : "bad"));
-        t.appendChild(icon(v.ok ? "shield" : "alert"));
-        t.appendChild(document.createTextNode(v.ok ? "Verified" : "Tampered"));
-        tdInt.appendChild(t);
-      }
-      tr.appendChild(tdInt);
-      tbody.appendChild(tr);
-    });
-  }
-
-  function hasFilters() { return !!(filters.slot || filters.status || filters.integrity || filters.q); }
-
-  function syncFilterUi() {
-    $("filter").value = filters.slot;
-    [["fStatus", filters.status], ["fIntegrity", filters.integrity]].forEach(([id, val]) => {
-      $(id).querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === val ? "true" : "false"));
-    });
-    if ($("fSearch").value.trim().toLowerCase() !== filters.q) $("fSearch").value = filters.q;
-    $("fRows").value = String(filters.rows);
-    $("clearBtn").hidden = !hasFilters();
-    document.querySelectorAll(".slot").forEach((el) => {
-      const on = el.dataset.slot === filters.slot;
-      el.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-  }
-
-  function writeUrl() {
-    const p = new URLSearchParams();
-    if (filters.slot) p.set("slot", filters.slot);
-    if (filters.status) p.set("status", filters.status);
-    if (filters.integrity) p.set("integrity", filters.integrity);
-    if (filters.q) p.set("q", filters.q);
-    if (filters.rows !== 10) p.set("rows", String(filters.rows));
-    const qs = p.toString();
-    history_replace(location.pathname + (qs ? "?" + qs : "") + location.hash);
-  }
-  function history_replace(url) { try { window.history.replaceState(null, "", url); } catch (_) { /* ignore */ } }
-
-  function readUrl() {
-    const p = new URLSearchParams(location.search);
-    const slot = p.get("slot") || "";
-    filters.slot = /^[A-Za-z0-9_-]{0,20}$/.test(slot) ? slot : "";
-    filters.status = ["free", "taken"].includes(p.get("status")) ? p.get("status") : "";
-    filters.integrity = ["ok", "bad"].includes(p.get("integrity")) ? p.get("integrity") : "";
-    filters.q = (p.get("q") || "").toLowerCase().replace(/[^0-9a-fx]/g, "").slice(0, 64);
-    filters.rows = [10, 25, 50].includes(Number(p.get("rows"))) ? Number(p.get("rows")) : 10;
-  }
-
-  function setFilter(patch) {
-    Object.assign(filters, patch);
-    syncFilterUi();
-    writeUrl();
-    const count = lastCount < 0 ? 0 : lastCount;
-    fillSlotFilter(count);
-    renderRecords(count);
-    drawChart();
-  }
-  function clearFilters() { setFilter({ slot: "", status: "", integrity: "", q: "" }); }
-
-  function setupFilters() {
-    $("filter").addEventListener("change", (e) => setFilter({ slot: e.target.value }));
-    ["fStatus", "fIntegrity"].forEach((id) => {
-      $(id).addEventListener("click", (e) => {
-        const b = e.target.closest("button"); if (!b) return;
-        setFilter(id === "fStatus" ? { status: b.dataset.v } : { integrity: b.dataset.v });
-      });
-    });
-    let t = null;
-    $("fSearch").addEventListener("input", (e) => {
-      clearTimeout(t);
-      t = setTimeout(() => setFilter({ q: e.target.value.trim().toLowerCase().replace(/[^0-9a-fx]/g, "") }), 150);
-    });
-    $("fRows").addEventListener("change", (e) => setFilter({ rows: Number(e.target.value) || 10 }));
-    $("clearBtn").addEventListener("click", clearFilters);
-  }
-
-  // ---------------- theme ----------------
-  function setupTheme() {
-    const btn = $("themeBtn");
-    const order = ["auto", "light", "dark"];
-    const iconFor = { auto: "auto", light: "sun", dark: "moon" };
-    const get = () => { try { return localStorage.getItem("ps-theme") || "auto"; } catch (_) { return "auto"; } };
-    const apply = (mode) => {
-      if (mode === "auto") delete document.documentElement.dataset.theme;
-      else document.documentElement.dataset.theme = mode;
-      try { localStorage.setItem("ps-theme", mode); } catch (_) { /* ignore */ }
-      const name = mode[0].toUpperCase() + mode.slice(1);
-      btn.textContent = "";
-      btn.appendChild(icon(iconFor[mode]));
-      btn.appendChild(mk("span", "Theme: " + name));
-      btn.setAttribute("aria-label", "Color theme: " + name + ". Select to change.");
-      drawChart();
-    };
-    btn.addEventListener("click", () => apply(order[(order.indexOf(get()) + 1) % order.length]));
-    apply(get());
-  }
-
-  // ---------------- nav: highlight the section in view ----------------
-  function setupNav() {
-    const links = Array.from(document.querySelectorAll(".nav a[href^='#']"));
-    const sections = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
-    const mark = (id) => links.forEach((a) => {
-      if (a.getAttribute("href") === "#" + id) a.setAttribute("aria-current", "true");
-      else a.removeAttribute("aria-current");
-    });
-    links.forEach((a) => a.addEventListener("click", () => mark(a.getAttribute("href").slice(1))));
-    if (!("IntersectionObserver" in window) || !sections.length) return;
-    const visible = new Map();
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => visible.set(e.target.id, e.isIntersecting ? e.intersectionRatio : 0));
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) { mark(sections[sections.length - 1].id); return; }
-      const best = sections.find((s) => (visible.get(s.id) || 0) > 0.25) || sections.find((s) => (visible.get(s.id) || 0) > 0);
-      if (best) mark(best.id);
-    }, { threshold: [0, 0.25, 0.5, 1] });
-    sections.forEach((s) => io.observe(s));
-  }
-
-  // ---------------- loop ----------------
   async function refresh() {
     if (busy) return;               // never overlap two refreshes
     busy = true;
     try {
       await Promise.all([refreshSensors(), refreshChain()]);
+      if (lastSensor) recordSample(buildModel(lastSensor));
+      rerender();
+      if (lastCount < 0) renderRecords(0, "The log is offline, so there is nothing to show yet.");
       tick++;
-    } finally { busy = false; renderSystem(); }
+    } finally { busy = false; }
   }
 
-  // Every second: relative times and freshness, without refetching.
-  function tickClock() {
-    const now = Date.now();
-    document.querySelectorAll("[data-ts]").forEach((e) => {
-      const ts = Number(e.dataset.ts);
-      if (Number.isFinite(ts)) e.textContent = e.dataset.fmt === "short" ? agoShort(now - ts) : (e.dataset.prefix || "") + ago(now - ts);
-    });
-    renderFreshness();
-    renderSystem();
+  // These controls are rebuilt on every refresh, so a normal click can be lost when the element is replaced
+  // between mouse-down and mouse-up. Select on pointer-down instead (and on click for keyboard users).
+  function onPick(container, attr, pick) {
+    const handle = (e) => {
+      const el = e.target.closest("[data-" + attr + "]");
+      if (!el || !container.contains(el)) return;
+      e.preventDefault();
+      pick(el.dataset[attr]);
+    };
+    container.addEventListener("pointerdown", (e) => { if (e.button === 0) handle(e); });
+    container.addEventListener("click", (e) => { if (e.detail === 0) handle(e); else if (e.target.closest("a")) e.preventDefault(); });
   }
+  onPick($("lotTabs"), "lot", selectLot);
+  onPick($("lotNav"), "lot", selectLot);
+  onPick($("slots"), "lot", selectLot);
+  onPick($("zoneChips"), "zone", (z) => { selZone = z; rerender(); });
 
-  readUrl();
-  setupFilters();
-  syncFilterUi();
-  setupTheme();
-  setupNav();
-  setText("scanN", SCAN_LAST);
-  let rt = null;
-  window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawChart, 100); });
+  window.addEventListener("hashchange", () => {
+    const want = lotFromHash();
+    if (want !== null && want !== selLot) { selLot = want; selZone = ""; rerender(); }
+  });
+  const how = $("how");
+  if (localStorage.getItem("ps-how-closed") === "1") how.open = false;
+  how.addEventListener("toggle", () => localStorage.setItem("ps-how-closed", how.open ? "0" : "1"));
+  setText("shownN", MAX_ROWS);
+  $("filter").addEventListener("change", () => renderRecords(lastCount < 0 ? 0 : lastCount));
   refresh();
   setInterval(refresh, REFRESH_MS);
-  setInterval(tickClock, 1000);
 })();

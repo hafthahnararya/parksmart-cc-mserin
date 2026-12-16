@@ -7,22 +7,25 @@ Written from the research brief in [`ui-research-prompt.md`](ui-research-prompt.
 
 | Viewer | Question | Answered by |
 |---|---|---|
-| Driver / demo audience | "Where can I park right now?" | KPI row (free now) and the slot map |
-| Operator | "Is everything running, is data fresh?" | Freshness pill, sidebar system status, live feed |
-| Reviewer | "Prove records are tamper-evident." | Integrity KPI, blockchain card, records table and filters |
+| Driver / demo audience | "Where can I park right now?" | Location tabs, the "Free right now" counter, the lot cards and the slot grid |
+| Operator | "Is everything running, is data fresh?" | Live pill, "What just happened" feed, technical details |
+| Reviewer | "Prove records are tamper-evident." | "Records untouched" KPI, tamper-proof log with blockchain receipts, change check |
 
-The 5-second test: free slots and data freshness must be readable without scrolling. Technical
-detail (hashes, contract address, block numbers) moves lower and to the side (progressive disclosure).
+Written for someone without a tech background: a short "How to read this page" sits at the top, and
+technical detail (MQTT topic, contract address, blocks) is folded into "Technical details" at the bottom.
 
 ## 2. Layout
 
-1. **KPI row**: Free now (hero), Taken now, Last reading (with age), Records verified.
-2. **Slot map** (2/3) + **Live feed** (1/3): the feed is a plain-text list of the latest readings, which
-   also serves as the text alternative for the chart.
-3. **Distance readings chart** (2/3) + **Blockchain card** (1/3).
-4. **Stored records**: full width, with its filter bar directly above the table.
+1. **Header**: title, live / log-offline / tamper pills, then the "How to read this page" steps.
+2. **Location tabs**: All lots, or one campus (BINUS Anggrek, Bekasi, Alam Sutera). The choice is kept in
+   the URL hash (`#anggrek`) and mirrored in the sidebar.
+3. **KPI row**: parking spots, free right now (hero counter), cars parked, records untouched.
+4. **Where can I park?** (2/3) + **What just happened** (1/3). All lots: one card per campus with a bar per
+   floor. One campus: every floor with its slot grid, and floor chips (B1, B2, …) to narrow it.
+5. **How busy is it?** (occupancy over time) + **Latest sensor message** in plain language.
+6. **Tamper-proof log** (fingerprint + blockchain receipt per record) + **Has anything been changed?** donut.
 
-Phone width: KPIs go 2×2, every card stacks, the sidebar becomes a sticky top bar.
+Phone width: KPIs go 2×2, cards stack, the sidebar hides and the tabs carry navigation.
 
 ## 3. Visual direction: wayfinding
 
@@ -85,10 +88,10 @@ A first version filled every tile with solid blue or solid yellow. Their luminan
 0.62, so a mixed row of tiles flickered like a checkerboard: visual overload on the most-looked-at
 part of the page. Tiles now use pale fills of near-equal luminance (0.87 free, 0.89 taken) and carry
 the status color only in the top bay line. Free slots get colored status text and taken slots get
-gray, because free space is what a driver looks for. Each tile: slot ID (26px condensed), status
-(icon + word), then a divided footer with the sensor distance (left) and reading age (right,
-compact "39s", full time on hover). Ten bays always lay out 5 × 2, or 2 × 5 in a narrow card, never
-with an orphan row.
+gray, because free space is what a driver looks for. Each tile shows the slot ID in condensed type and
+its status as a word ("Free", "Car parked", "Record changed"); sensor distance, battery and time are in
+the tile's tooltip, and a low battery adds a short warning line. A slot whose saved record was edited
+turns red (tint plus red bay line), the only red on the page besides the tamper pill.
 
 ### Contrast audit (WCAG 2.2 AA, Stark-style)
 
@@ -102,49 +105,35 @@ Checked every text/background pair (≥ 4.5:1) and graphic mark (≥ 3:1) in bot
 
 ## 6. Live data rules
 
-- **Freshness is always visible.** The header pill shows "Live · updated 3s ago", taken from the
-  reading's arrival time rather than the render time. After 10 s it turns amber ("No data for 42s"),
-  and it turns red when the server is unreachable. Nothing says "live" unless it is.
-- **Relative times tick every second**, with the absolute time in the `title`.
-- **What changed is highlighted.** A slot whose status flips gets a brief ring, so the eye finds the
-  change without scanning (disabled under reduced motion).
-- **No layout shift.** Containers keep fixed sizes, and loading, empty and error states use the
-  same box as the data.
-- **Announce state, not ticks.** Only the system status is an `aria-live` region; counters and
-  timers are not, so screen readers are not spammed every 3 s.
+- **Freshness is always visible.** The live pill says "Live · sensors reporting" only while readings are
+  newer than 15 s; after that it turns amber ("No sensor news for 42s"), and red when the broker or server
+  is unreachable. A separate pill appears when the blockchain log is offline.
+- **Refresh every 3 s** without overlapping requests; the change check (`/verify`) runs every third refresh
+  and whenever a new record lands.
+- **Changes become sentences.** The feed turns readings into events ("A car parked at B1-07", "Saved B1-07 to
+  the tamper-proof log", "Warning: a saved record for B1-07 was edited"), scoped to the selected campus.
 
-## 7. Filtering (records table)
+## 7. Tamper-proof log
 
-- One filter row directly above the table: **Slot** (select, with counts), **Status** (All / Free / Taken),
-  **Integrity** (All / Verified / Tampered), **Search** (hash prefix), **Rows** (10 / 25 / 50).
-- Applied state is always visible: "Showing 4 of 50 · Clear filters". Clear resets everything in one click.
-- **Cross-filtering**: clicking a slot tile filters the table to that slot, and the chart dims other slots.
-  Clicking the tile again (or Clear) removes the filter.
-- Filter state lives in the URL (`?slot=A-03&status=taken`), so a filtered view can be shared or reloaded.
-- Filtering never repaints colors: a slot keeps its color whatever is filtered.
-- Empty result: "No records match these filters", with a Clear button.
+- Newest 8 records for the selected scope, filterable by spot.
+- Each row: record number, spot (with campus when showing all lots), time saved, the SHA-256 fingerprint
+  (shortened, full value on hover, Copy) and the **blockchain receipt**: block number and transaction hash.
+- "Check" is Untouched / Changed! / Checking…, always as words.
 
-## 8. Table rules
+## 8. Change check
 
-- `#` is right-aligned with tabular numbers. The hash is monospace, shortened to `abcd1234…89ef`, with the
-  full value in `title` and a Copy button.
-- Time is shown relative ("12s ago") with the absolute time on hover.
-- Status and integrity are each shown as icon + label. The header is sticky inside the scroll area.
-- Status comes from the off-chain record (served by `/verify`). Only the hash is on-chain, which is
-  what the integrity column checks.
+A donut shows the share of saved records whose recomputed hash still matches the chain, with counts of
+untouched and changed records. The note under it is deliberate: this proves a record was not edited
+after saving; it cannot prove the sensor read the spot correctly.
 
 ## 9. Chart rules
 
-- **Form**: a scatter of the last 20 readings over time. The old line connected readings from
-  *different* slots, which implied a trend that does not exist, so it was dropped.
-- A dashed **threshold line at 120 cm** labels the boundary between "car detected" (below) and
-  "empty" (above), which explains why points cluster in two bands.
-- Recessive gridlines, a 2px surface ring around each point, and a hover/focus tooltip that leads
-  with the value: "68 cm · A-03 taken · 12:01:03".
-- Legend above the plot. The live feed beside it is the text alternative.
+- **How busy is it?**: the share of spots with a car over the time the page has been open, for the selected
+  scope, as a line with a light fill. 0 / 50 / 100% gridlines; the current value is shown in the card header.
+- Colors come from the CSS tokens (`--chart-line`, `--grid`), so the chart follows light and dark mode.
 
 ## 10. Accessibility checklist
 
-Visible focus rings on every control; all actions reachable by keyboard (slot tiles are buttons);
-touch targets ≥ 32px; `prefers-reduced-motion` and `prefers-color-scheme` respected; text contrast
-≥ 4.5:1; status never by color alone.
+Visible focus rings on every control; tabs, chips and lot cards are buttons and work by keyboard;
+touch targets ≥ 28px; `prefers-reduced-motion` and `prefers-color-scheme` respected (dark mode follows
+the system); text contrast ≥ 4.5:1; status never by color alone.
