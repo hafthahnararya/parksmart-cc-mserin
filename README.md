@@ -34,11 +34,30 @@ On-chain, a spot is identified as `<lotId>/<slotId>`, for example `anggrek/B1-07
 The default broker (HiveMQ) is public. To use your own topic, set the same `BASE_TOPIC` for every process,
 for example `BASE_TOPIC=parksmart/myteam` (PowerShell: `$env:BASE_TOPIC="parksmart/myteam"`).
 
-## Setup
-    npm i
-    npm run compile
+## Requirements
+- Node.js 18 or newer (`node -v`) and npm
+- Git, to clone the repository
+- No MetaMask, wallet or internet blockchain: everything runs on your own laptop
 
-## Run (one terminal each)
+## Setup (once)
+    git clone https://github.com/hafthahnararya/parksmart-cc-mserin
+    cd parksmart-cc-mserin
+    npm install
+
+## Quick start: everything in one terminal
+    npm run demo
+
+This compiles the contract, then starts a local MQTT broker, the Hardhat node, deploys the contract,
+and starts the processor, the sensors and the dashboard. Every line is labeled with the process it came from.
+When it prints **Ready**, open http://localhost:3000. Press Ctrl+C to stop everything.
+
+To use the public HiveMQ broker instead of the local one: PowerShell `$env:DEMO_BROKER="public"; npm run demo`.
+Ports can be changed with `PORT` (dashboard), `MQTT_PORT` and `HARDHAT_PORT`.
+
+## Run step by step (one terminal each, to show each part of the data flow)
+Keep each terminal open; start them in this order.
+
+    npm run compile      # 0. compile the contract (once, and after editing ParkingData.sol)
     npm run node         # 1. local Hardhat chain (keep running)
     npm run deploy       # 2. deploy the contract (writes config/contractInfo.json)
     npm run sensor       # 3. simulated sensors for every lot and floor
@@ -49,9 +68,21 @@ for example `BASE_TOPIC=parksmart/myteam` (PowerShell: `$env:BASE_TOPIC="parksma
 
 Offline demo with a local MQTT broker instead of the public HiveMQ one: run `npm run broker` first, then set
 `BROKER_URL=mqtt://localhost:1883` in every terminal (PowerShell: `$env:BROKER_URL="mqtt://localhost:1883"`).
+Use the local broker for the class demo: campus Wi-Fi can block the public broker.
 
 Restarting `npm run node` resets the chain, so run `npm run deploy` again.
 The processor stores a reading only when a slot changes status; set `STORE_ALL=1` to store every reading.
+
+## Troubleshooting
+| What you see | Why | Fix |
+|---|---|---|
+| Dashboard shows "-" for block and records, or "Tamper-proof log offline" | The Hardhat node is not running, or the contract is not deployed on it | Start `npm run node`, then `npm run deploy` (or use `npm run demo`) |
+| Dashboard does not load at all, or shows no data | `index.html` was opened directly from the folder | Open http://localhost:3000 instead; the page needs `server.js` |
+| `Cannot find native binding` when starting Hardhat | npm skipped Hardhat's native package, or Windows blocked it | Delete `node_modules` and `package-lock.json`, run `npm install` again. If the error stays and Node says *"An Application Control policy has blocked this file"*, Windows Smart App Control is blocking Hardhat's native file: ask the owner of the laptop how to allow it, or run on another laptop |
+| `Port 8545 / 1883 / 3000 is already in use` | ParkSmart (or another app) is already running | Stop it in its terminal with Ctrl+C, or choose another port (see Quick start) |
+| `No contract at 0x...` or `ABI file not found` | The chain was restarted, or the contract was never compiled | `npm run compile`, then `npm run deploy` |
+| "Waiting for the first car" never changes | Sensor and dashboard use different brokers or topics | Give every terminal the same `BROKER_URL` and `BASE_TOPIC`, or use `npm run demo` |
+| `Cannot find module ...` | Dependencies are not installed | `npm install` |
 
 ## Dashboard
 Written so someone without a tech background can read it.
@@ -70,6 +101,6 @@ Written so someone without a tech background can read it.
 
 ## Layout
 - `contracts/ParkingData.sol` - `storeData(string,string)`, `getCount()`, `getRecord(uint256)`
-- `scripts/deploy.js` - deploys and writes the address to `config/contractInfo.json`
+- `scripts/deploy.js` - deploys and writes the address to `config/contractInfo.json`; `scripts/demo.js` - starts everything (`npm run demo`)
 - `broker.js` - optional local MQTT broker (Aedes); `sensor.js` - sensor simulator; `subscriber.js` - terminal view; `processor.js` - relay; `server.js` + `public/` - dashboard
 - `src/` - shared MQTT config, contract client, hashing, off-chain store; `tools/` - verifiers

@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { ethers } = require("hardhat");
+const { ethers, network } = require("hardhat");
 
 async function main() {
   const ParkingData = await ethers.getContractFactory("ParkingData");
@@ -13,6 +13,7 @@ async function main() {
   const cfgPath = path.join(__dirname, "..", "config", "contractInfo.json");
   const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
   cfg.address = contract.address;
+  if (network.config.url) cfg.networkUrl = network.config.url; // the node this contract lives on
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
   console.log("Updated config/contractInfo.json");
 }

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "ParkSmart: simulated parking sensors -> MQTT subscriber + web dashboard -> SHA-256 hash on a Hardhat smart contract",
   "scripts": {
+    "demo": "node scripts/demo.js",
     "node": "hardhat node",
     "compile": "hardhat compile",
     "deploy": "hardhat run scripts/deploy.js --network localhost",
