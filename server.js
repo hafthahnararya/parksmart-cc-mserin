@@ -164,7 +164,10 @@ app.get("/verify", async (req, res) => {
         const onChain = (await contract.getRecord(row.index))[1];
         ok = sha256(canonical(row.record)) === onChain;
       } catch (_) { ok = false; }
-      results.push({ index: row.index, ok });
+      // status/distance come from the off-chain record (only the hash is on-chain); used by the dashboard filters
+      const rec = row.record || {};
+      results.push({ index: row.index, ok, status: rec.status === "free" || rec.status === "taken" ? rec.status : null,
+        distanceCm: Number.isFinite(rec.distanceCm) ? rec.distanceCm : null });
     }
     res.json({ results, verified: results.filter((r) => r.ok).length, total: results.length });
   } catch (e) {

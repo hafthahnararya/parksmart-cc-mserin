@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" role="img" aria-label="ParkSmart">
+  <title>ParkSmart</title>
+  <rect width="64" height="64" rx="12" fill="#0b4fa3"/>
+  <path fill="#ffffff" fill-rule="evenodd" d="M17 12h19a14 14 0 0 1 0 28h-9v12H17Z M27 21v10h8a5 5 0 0 0 0-10Z"/>
+  <rect x="28.5" y="22.5" width="7" height="7" rx="1.2" fill="#ffc72c"/>
+  <text x="80" y="44" font-family="'Barlow Condensed','Arial Narrow',Arial,sans-serif" font-size="38" letter-spacing="1" fill="#15171a"><tspan font-weight="800">PARK</tspan><tspan font-weight="500">SMART</tspan></text>
+</svg>

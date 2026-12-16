@@ -1,104 +1,662 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
   <title>ParkSmart Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <script>
+    // Apply a saved theme before first paint (no flash). "auto" follows the OS.
+    (function () {
+      try { var t = localStorage.getItem("ps-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}
+    })();
+  </script>
+
   <style>
-    body { font-family: system-ui, Arial, sans-serif; margin: 24px; background:#fafafa; color:#111; }
-    h2 { margin: 0 0 16px 0; display:flex; align-items:center; gap:10px; }
-    h3 { margin: 0 0 10px 0; }
-    .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-    .card { background:#fff; border:1px solid #e6e6e6; padding:16px; border-radius:12px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
-    .muted { color:#666; font-size: 13px; }
-    .row { display:flex; gap:16px; flex-wrap:wrap; }
-    .stat { min-width: 150px; }
-    .stat b { display:block; font-size:13px; color:#555; margin-bottom:4px; }
-    .stat span { font-size: 20px; font-weight: 700; }
-    table { width:100%; border-collapse: collapse; background:#fff; }
-    th, td { border-bottom: 1px solid #f0f0f0; padding:10px; text-align:left; vertical-align: middle; }
-    th { font-size: 13px; color:#444; background:#fcfcfc; }
-    .hash { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-    .pill { display:inline-block; padding:2px 10px; border-radius:999px; background:#f3f4f6; font-size:12px; }
-    .pill.free { background:#dcfce7; color:#166534; }
-    .pill.taken { background:#fee2e2; color:#991b1b; }
-    .err { color:#b91c1c; font-size:13px; margin-top:10px; display:none; }
-    .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#9ca3af; }
-    .dot.on { background:#22c55e; }
-    .dot.off { background:#ef4444; }
-    .slots { display:grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap:8px; margin-top:10px; }
-    .slot { border-radius:8px; padding:8px 4px; text-align:center; font-size:12px; font-weight:600; }
-    .slot.free { background:#dcfce7; color:#166534; }
-    .slot.taken { background:#fee2e2; color:#991b1b; }
-    .slot small { display:block; font-weight:400; }
-    canvas { width:100%; height:160px; display:block; }
-    button, select { font: inherit; font-size:12px; }
-    button { cursor:pointer; border:1px solid #d1d5db; background:#fff; border-radius:6px; padding:2px 8px; }
-    .toolbar { display:flex; gap:12px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
-    .ok { color:#166534; font-weight:600; }
-    .bad { color:#b91c1c; font-weight:700; }
-    @media (max-width: 900px){ .grid{ grid-template-columns:1fr; } }
+    /* =====================================================================
+       Design tokens: "Wayfinding". Parking-garage signage as the system.
+       Sign blue = parking available (free), signal yellow = occupied (taken),
+       green = verified / healthy, red = tampered / down. See docs/DESIGN.md.
+       ===================================================================== */
+    :root {
+      color-scheme: light;
+
+      /* neutrals: concrete and asphalt */
+      --page:        #efede8;
+      --surface:     #ffffff;
+      --sunken:      #f5f3ef;
+      --hover:       #ebe8e1;
+      --border:      #dcd8cf;
+      --border-2:    #bdb7aa;
+      --text:        #15171a;
+      --text-2:      #45484e;
+      --text-3:      #5f6268;
+
+      /* the sign panel: used for brand, sidebar, free slots */
+      --sign:        #0b4fa3;
+      --sign-2:      #083d80;   /* pressed / deeper panel */
+      --sign-ink:    #ffffff;
+      --brand:       #0b4fa3;
+      --brand-ink:   #ffffff;
+      --brand-soft:  #e3ecf8;
+
+      /* free = sign blue, taken = signal yellow */
+      --free:        #0b4fa3;
+      --free-ink:    #0b4fa3;
+      --free-bg:     #e3ecf8;
+      --free-bd:     #9dbbe3;
+      --free-panel:  #0b4fa3;
+      --free-on:     #ffffff;
+
+      --taken:       #f2b705;
+      --taken-ink:   #7a5a00;
+      --taken-bg:    #fdf3d2;
+      --taken-bd:    #e8c55a;
+      --taken-panel: #ffc72c;
+      --taken-on:    #15171a;
+      --taken-edge:  #a77d00;
+
+      /* calm slot tiles: similar light values so a row of mixed tiles doesn't flicker */
+      --slot-free-bg:    #eaf1fb;
+      --slot-free-line:  #0b4fa3;
+      --slot-free-text:  #0b4fa3;
+      --slot-taken-bg:   #f6f2e6;
+      --slot-taken-line: #f2b705;
+      --slot-taken-text: #45484e;
+
+      /* integrity / health */
+      --ok:          #1f8a4c;
+      --ok-ink:      #166b3a;
+      --ok-bg:       #e5f4ea;
+      --ok-bd:       #a6d6b6;
+
+      --warn:        #d97706;
+      --warn-ink:    #a85a04;
+      --warn-bg:     #fdf0de;
+
+      --crit:        #d42a20;
+      --crit-ink:    #a81f17;
+      --crit-bg:     #fbe7e5;
+
+      /* chart chrome */
+      --grid:        #e8e4dc;
+      --axis:        #bdb7aa;
+
+      /* type: condensed signage face for labels and numbers, plain face for reading */
+      --font:  'Barlow', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --sign-font: 'Barlow Condensed', 'Arial Narrow', 'Barlow', sans-serif;
+      --mono:  'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --t-xs: 12px; --t-sm: 13px; --t-md: 14px; --t-lg: 16px; --t-xl: 20px; --t-2xl: 32px; --t-hero: 56px;
+
+      /* space (4px base), radius (signs are near-square), motion */
+      --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px;
+      --r-sm: 3px; --r-md: 5px; --r-pill: 999px;
+      --ease: 180ms cubic-bezier(.2,.7,.3,1);
+      --shadow: 0 1px 0 rgba(21, 23, 26, .06);
+
+      /* hazard stripe used as a section rule */
+      --stripe: repeating-linear-gradient(-45deg, var(--taken-panel) 0 10px, #15171a 10px 20px);
+    }
+
+    /* Dark tokens: asphalt at night, lit signs. */
+    @media (prefers-color-scheme: dark) {
+      :root:where(:not([data-theme="light"])) {
+        color-scheme: dark;
+        --page: #111316; --surface: #1a1d21; --sunken: #15181b; --hover: #23272c;
+        --border: #2c3036; --border-2: #41464e;
+        --text: #eceae5; --text-2: #b4b2ac; --text-3: #8f8d88;
+        --sign: #1659b5; --sign-2: #0f4690; --brand: #5d9ae8; --brand-ink: #0b1220; --brand-soft: #172840;
+        --free: #5d9ae8; --free-ink: #8db8f0; --free-bg: #142337; --free-bd: #284a78; --free-panel: #1659b5; --free-on: #ffffff;
+        --taken: #f5c430; --taken-ink: #f5c430; --taken-bg: #2e2610; --taken-bd: #6b5514; --taken-panel: #f5c430; --taken-on: #15171a; --taken-edge: #f5c430; --slot-free-bg: #16253a; --slot-free-line: #5d9ae8; --slot-free-text: #a9c9f3; --slot-taken-bg: #242219; --slot-taken-line: #f5c430; --slot-taken-text: #c9c6bd;
+        --ok: #3bb26b; --ok-ink: #6fd496; --ok-bg: #12291c; --ok-bd: #1f5a36;
+        --warn: #f5a545; --warn-ink: #f5a545; --warn-bg: #33250f;
+        --crit: #f2706a; --crit-ink: #f2706a; --crit-bg: #3a1716;
+        --grid: #24282d; --axis: #41464e;
+        --shadow: none;
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #111316; --surface: #1a1d21; --sunken: #15181b; --hover: #23272c;
+      --border: #2c3036; --border-2: #41464e;
+      --text: #eceae5; --text-2: #b4b2ac; --text-3: #8f8d88;
+      --sign: #1659b5; --sign-2: #0f4690; --brand: #5d9ae8; --brand-ink: #0b1220; --brand-soft: #172840;
+      --free: #5d9ae8; --free-ink: #8db8f0; --free-bg: #142337; --free-bd: #284a78; --free-panel: #1659b5; --free-on: #ffffff;
+      --taken: #f5c430; --taken-ink: #f5c430; --taken-bg: #2e2610; --taken-bd: #6b5514; --taken-panel: #f5c430; --taken-on: #15171a; --taken-edge: #f5c430; --slot-free-bg: #16253a; --slot-free-line: #5d9ae8; --slot-free-text: #a9c9f3; --slot-taken-bg: #242219; --slot-taken-line: #f5c430; --slot-taken-text: #c9c6bd;
+      --ok: #3bb26b; --ok-ink: #6fd496; --ok-bg: #12291c; --ok-bd: #1f5a36;
+      --warn: #f5a545; --warn-ink: #f5a545; --warn-bg: #33250f;
+      --crit: #f2706a; --crit-ink: #f2706a; --crit-bg: #3a1716;
+      --grid: #24282d; --axis: #41464e;
+      --shadow: none;
+    }
+
+    /* =====================================================================
+       Base
+       ===================================================================== */
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      font-size: var(--t-md);
+      line-height: 1.5;
+      background: var(--page);
+      color: var(--text);
+      display: grid;
+      grid-template-columns: 232px 1fr;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, p { margin: 0; }
+    [hidden] { display: none !important; }
+    .num { font-variant-numeric: tabular-nums; }
+    .mono { font-family: var(--mono); font-size: 12px; }
+
+    a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    svg.i { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* =====================================================================
+       Sidebar: the overhead sign. Always a blue panel, in both themes.
+       ===================================================================== */
+    .sidebar {
+      position: sticky; top: 0; height: 100vh;
+      padding: var(--s-5) var(--s-3);
+      display: flex; flex-direction: column; gap: var(--s-6);
+      background: var(--sign);
+      color: var(--sign-ink);
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 0 var(--s-2); font-family: var(--sign-font); font-size: 22px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; line-height: 1.05; }
+    .brand-mark { width: 38px; height: 38px; flex-shrink: 0; display: block; }
+    .brand small { display: block; font-family: var(--font); font-size: var(--t-xs); font-weight: 500; color: rgba(255,255,255,.75); letter-spacing: 0; text-transform: none; }
+
+    .nav { display: flex; flex-direction: column; gap: 2px; }
+    .nav a {
+      position: relative;
+      display: flex; align-items: center; gap: 10px;
+      min-height: 38px; padding: 0 var(--s-3); border-radius: var(--r-sm);
+      color: rgba(255,255,255,.82); font-family: var(--sign-font); font-size: 17px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
+      text-decoration: none; white-space: nowrap;
+      transition: background var(--ease), color var(--ease);
+    }
+    .nav a:hover { background: rgba(255,255,255,.1); color: #ffffff; }
+    .nav a[aria-current="true"] { background: var(--sign-2); color: #ffffff; }
+    .nav a[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 2px; background: var(--taken-panel); }
+    .sidebar a:focus-visible, .sidebar button:focus-visible { outline-color: #ffffff; }
+
+    .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-2); }
+    .system { padding: var(--s-3); border: 1px solid rgba(255,255,255,.18); border-radius: var(--r-md); background: var(--sign-2); font-size: var(--t-xs); color: rgba(255,255,255,.75); }
+    .system b { display: flex; align-items: center; gap: var(--s-2); margin-bottom: 2px; font-size: var(--t-sm); color: #ffffff; }
+    .sidebar .dot { box-shadow: 0 0 0 3px rgba(255,255,255,.15); }
+    .sidebar .dot.on { background: #4fd18b; }
+    .sidebar .dot.warn { background: #ffc72c; }
+    .sidebar .dot.off { background: #ff7a70; }
+
+    .theme-btn {
+      display: flex; align-items: center; gap: var(--s-2); justify-content: center;
+      min-height: 32px; padding: 0 var(--s-3);
+      border: 1px solid rgba(255,255,255,.28); border-radius: var(--r-sm);
+      background: transparent; color: #ffffff; font: inherit; font-size: var(--t-sm); cursor: pointer;
+    }
+    .theme-btn:hover { background: rgba(255,255,255,.1); }
+
+    /* =====================================================================
+       Main
+       ===================================================================== */
+    .main { min-width: 0; }
+    .content { max-width: 1280px; padding: var(--s-6) var(--s-8) 48px; }
+    section { scroll-margin-top: var(--s-4); }
+
+    .page-head { position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-6); padding-bottom: var(--s-4); }
+    .page-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border-radius: 1px; background: var(--stripe); }
+    .page-head h1 { font-family: var(--sign-font); font-size: 34px; font-weight: 700; letter-spacing: .01em; text-transform: uppercase; line-height: 1.05; }
+    .page-head p { color: var(--text-3); font-size: var(--t-sm); margin-top: 2px; }
+
+    .fresh {
+      display: inline-flex; align-items: center; gap: var(--s-2);
+      min-height: 30px; padding: 0 var(--s-3);
+      border: 1px solid var(--border); border-radius: var(--r-sm);
+      background: var(--surface); font-family: var(--sign-font); font-size: 15px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--text-2);
+    }
+    .fresh.ok   { border-color: var(--ok-bd); background: var(--ok-bg); color: var(--ok-ink); }
+    .fresh.warn { border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-bg); color: var(--warn-ink); }
+    .fresh.down { border-color: color-mix(in srgb, var(--crit) 45%, transparent); background: var(--crit-bg); color: var(--crit-ink); }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex-shrink: 0; }
+    .dot.on   { background: var(--ok);   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
+    .dot.off  { background: var(--crit); box-shadow: 0 0 0 3px color-mix(in srgb, var(--crit) 22%, transparent); }
+
+    .card { padding: var(--s-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow); min-width: 0; }
+    .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-4); }
+    .card-head h2 { font-family: var(--sign-font); font-size: 20px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; line-height: 1.1; }
+    .card-head p { color: var(--text-3); font-size: var(--t-sm); }
+
+    .grid-2-1 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-4); margin-bottom: var(--s-4); }
+
+    /* ---------- KPI row: counter signs ---------- */
+    .kpis { display: grid; grid-template-columns: 1.3fr repeat(3, minmax(0, 1fr)); gap: var(--s-4); margin-bottom: var(--s-4); }
+    .kpi { display: flex; flex-direction: column; gap: var(--s-1); }
+    .kpi .label { display: flex; align-items: center; gap: 6px; font-family: var(--sign-font); font-size: 15px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+    .kpi .value { font-family: var(--sign-font); font-size: var(--t-2xl); font-weight: 700; letter-spacing: .01em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .kpi .value small { font-size: 20px; font-weight: 600; color: var(--text-3); }
+    .kpi .sub { font-size: var(--t-sm); color: var(--text-3); min-height: 20px; }
+    .kpi .value.ok { color: var(--ok-ink); }
+    .kpi .value.bad { color: var(--crit-ink); }
+
+    /* the hero is the "FREE SPACES" sign at a garage entrance */
+    .kpi.hero { background: var(--sign); border-color: var(--sign); color: var(--sign-ink); }
+    .kpi.hero .label { color: rgba(255,255,255,.85); }
+    .kpi.hero .value { font-size: var(--t-hero); color: #ffffff; line-height: .95; }
+    .kpi.hero .value small { color: rgba(255,255,255,.7); }
+    .kpi.hero .sub { color: rgba(255,255,255,.8); }
+    .kpi.hero .occ { background: rgba(255,255,255,.2); }
+    .kpi.hero .occ .f { background: #ffffff; }
+
+    .occ { display: flex; height: 8px; gap: 2px; margin-top: var(--s-2); border-radius: 2px; overflow: hidden; background: var(--sunken); }
+    .occ span { display: block; height: 100%; flex-basis: 0; transition: flex-grow var(--ease); }
+    .occ .f { background: var(--free); }
+    .occ .t { background: var(--taken-panel); }
+
+    /* ---------- Slot map: painted bays ---------- */
+    .legend { display: flex; flex-wrap: wrap; gap: var(--s-4); font-size: var(--t-sm); color: var(--text-2); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .key { width: 12px; height: 12px; border-radius: 2px; }
+    .key.free { background: var(--slot-free-bg); box-shadow: inset 0 3px 0 var(--slot-free-line); }
+    .key.taken { background: var(--slot-taken-bg); box-shadow: inset 0 3px 0 var(--slot-taken-line), inset 0 0 0 1px var(--taken-bd); }
+    .key.line { width: 16px; height: 0; border-top: 2px dashed var(--text-3); border-radius: 0; }
+
+    .slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-3); }
+    /* 10 bays = 5 x 2 or 2 x 5, never an orphan row */
+    #parking { container-type: inline-size; }
+    @container (max-width: 540px) { .slots { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .slot {
+      position: relative;
+      display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+      min-height: 112px; padding: calc(var(--s-3) + 7px) 14px var(--s-3);
+      min-width: 0; overflow: hidden;
+      border: 0; border-radius: var(--r-md);
+      background: var(--sunken); color: var(--text-2);
+      box-shadow: inset 0 0 0 1px var(--border);
+      font: inherit; text-align: left; cursor: pointer;
+      transition: background var(--ease), box-shadow 600ms ease-out, transform var(--ease);
+    }
+    .slot:hover { transform: translateY(-1px); }
+    .slot .sid { font-family: var(--sign-font); font-size: 26px; font-weight: 700; letter-spacing: .02em; line-height: 1; color: var(--text); }
+    .slot .st { display: inline-flex; align-items: center; gap: 5px; font-family: var(--sign-font); font-size: 15px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+    .slot .meta { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-top: auto; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); font-size: var(--t-xs); color: var(--text-2); }
+    .slot .meta > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .slot .meta b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .slot .meta .i { width: 12px; height: 12px; opacity: .65; }
+    .slot .sid { margin-bottom: 0; }
+    .slot .st { margin-bottom: var(--s-2); }
+    .slot .meta .when { color: var(--text-3); }
+    /* the bay line: a painted stripe at the top carries the color, the tile stays quiet */
+    .slot::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; border-radius: var(--r-md) var(--r-md) 0 0; background: var(--border-2); }
+    .slot.free  { background: var(--slot-free-bg);  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--slot-free-line) 22%, transparent); }
+    .slot.taken { background: var(--slot-taken-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--slot-taken-line) 30%, transparent); }
+    .slot.free::before  { background: var(--slot-free-line); }
+    .slot.taken::before { background: var(--slot-taken-line); }
+    .slot.free .sid  { color: var(--text); }
+    .slot.free .st   { color: var(--slot-free-text); }
+    .slot.taken .sid { color: var(--slot-taken-text); }
+    .slot.taken .st  { color: var(--slot-taken-text); }
+    .slot[aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: 2px; }
+    .slot.changed { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 40%, transparent); }
+
+    /* ---------- Live feed ---------- */
+    .feed { list-style: none; margin: 0; padding: 0 4px 0 0; display: flex; flex-direction: column; max-height: 252px; overflow-y: auto; }
+    .feed li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: var(--s-3); padding: 9px 0; border-bottom: 1px solid var(--border); font-size: var(--t-sm); }
+    .feed li:last-child { border-bottom: 0; }
+    .feed li.empty { display: block; }
+    .feed .ic { width: 28px; height: 28px; border-radius: var(--r-sm); display: grid; place-items: center; }
+    .feed .ic.free { background: var(--slot-free-bg); color: var(--slot-free-text); box-shadow: inset 0 -3px 0 var(--slot-free-line); }
+    .feed .ic.taken { background: var(--slot-taken-bg); color: var(--slot-taken-text); box-shadow: inset 0 -3px 0 var(--slot-taken-line); }
+    .feed b { font-weight: 600; color: var(--text); }
+    .feed .meta { display: block; color: var(--text-3); font-size: var(--t-xs); }
+    .feed time { color: var(--text-3); font-size: var(--t-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .empty { padding: var(--s-6) var(--s-2); text-align: center; color: var(--text-3); font-size: var(--t-sm); }
+
+    /* ---------- Chart ---------- */
+    .chart-wrap { position: relative; height: 240px; }
+    .chart-wrap svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .chart-wrap .gridline { stroke: var(--grid); stroke-width: 1; }
+    .chart-wrap .baseline { stroke: var(--axis); stroke-width: 1; }
+    .chart-wrap .axis-label { fill: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .chart-wrap .threshold { stroke: var(--text-3); stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .chart-wrap .threshold-label { fill: var(--text-2); font-size: 12px; font-weight: 600; }
+    .chart-wrap .pt { stroke: var(--surface); stroke-width: 2; transition: opacity var(--ease); }
+    .chart-wrap .pt.free { fill: var(--free); }
+    .chart-wrap .pt.taken { fill: var(--taken-panel); stroke: var(--taken-edge); stroke-width: 1.5; }
+    .chart-wrap .pt.dim { opacity: .18; }
+    .chart-wrap .pt.hot { stroke: var(--text); stroke-width: 2; }
+    .chart-wrap .hit { fill: transparent; cursor: crosshair; outline: none; }
+    .tooltip {
+      position: absolute; pointer-events: none; z-index: 5;
+      padding: var(--s-2) var(--s-3); border-radius: var(--r-sm);
+      background: var(--text); color: var(--surface);
+      font-size: var(--t-xs); line-height: 1.4; white-space: nowrap;
+      transform: translate(-50%, calc(-100% - 12px)); opacity: 0; transition: opacity 120ms;
+    }
+    .tooltip.show { opacity: 1; }
+    .tooltip strong { display: block; font-family: var(--sign-font); font-size: 16px; letter-spacing: .02em; }
+
+    /* ---------- Blockchain card ---------- */
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s-3) var(--s-4); margin: 0; font-size: var(--t-sm); }
+    .kv dt { color: var(--text-3); }
+    .kv dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; }
+    .kv dd.mono { font-weight: 500; overflow-wrap: anywhere; }
+    .note { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--border); font-size: var(--t-xs); color: var(--text-3); }
+
+    /* ---------- Buttons, inputs, segmented ---------- */
+    button, select, input { font: inherit; font-size: var(--t-sm); color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      min-height: 32px; padding: 0 var(--s-3);
+      border: 1px solid var(--border-2); border-radius: var(--r-sm);
+      background: var(--surface); font-weight: 600; cursor: pointer;
+      transition: background var(--ease);
+    }
+    .btn:hover { background: var(--hover); }
+    .btn.icon { min-height: 28px; padding: 0 var(--s-2); color: var(--text-2); }
+    .btn.link { min-height: 28px; border-color: transparent; background: none; color: var(--brand); padding: 0 var(--s-1); }
+    .btn.link:hover { text-decoration: underline; }
+
+    select, input[type="search"] {
+      min-height: 32px; padding: 0 var(--s-3);
+      border: 1px solid var(--border-2); border-radius: var(--r-sm); background: var(--surface);
+    }
+    input[type="search"] { width: 200px; }
+    input::placeholder { color: var(--text-3); }
+
+    .seg { display: inline-flex; padding: 2px; border: 1px solid var(--border-2); border-radius: var(--r-sm); background: var(--sunken); }
+    .seg button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 2px; background: none; color: var(--text-2); font-family: var(--sign-font); font-size: 15px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: var(--sign); color: var(--sign-ink); }
+
+    .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3); }
+    .filters label { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-sm); color: var(--text-2); }
+    .filters .grow { flex: 1; }
+    .result-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: 28px; margin-bottom: var(--s-3); font-size: var(--t-sm); color: var(--text-3); }
+    .result-bar b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+    /* ---------- Table ---------- */
+    .table-wrap { max-height: 560px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px var(--s-3); border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; font-size: var(--t-sm); white-space: nowrap; }
+    tbody tr:last-child td { border-bottom: 0; }
+    th { position: sticky; top: 0; z-index: 1; background: var(--sunken); color: var(--text-2); font-family: var(--sign-font); font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+    td.r, th.r { text-align: right; }
+    td.num { font-variant-numeric: tabular-nums; color: var(--text-2); }
+    tbody tr:hover { background: var(--hover); }
+    tbody tr.tampered { background: var(--crit-bg); box-shadow: inset 4px 0 0 var(--crit); }
+    td.empty-row { padding: var(--s-8) var(--s-3); text-align: center; color: var(--text-3); white-space: normal; }
+    .hashcell { display: inline-flex; align-items: center; gap: var(--s-2); }
+
+    .tag { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+    .tag.free { color: var(--free-ink); }
+    .tag.taken { color: var(--taken-ink); }
+    .tag.ok { color: var(--ok-ink); }
+    .tag.bad { color: var(--crit-ink); }
+    .tag.muted { color: var(--text-3); font-weight: 500; }
+    .chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: var(--r-sm); background: var(--sunken); border: 1px solid var(--border-2); font-family: var(--sign-font); font-weight: 700; font-size: 14px; letter-spacing: .03em; }
+
+    .err {
+      display: none; margin-top: var(--s-3); padding: var(--s-2) var(--s-3);
+      border-radius: var(--r-sm); background: var(--crit-bg); color: var(--crit-ink); font-size: var(--t-sm);
+    }
+
+    /* =====================================================================
+       Responsive
+       ===================================================================== */
+    @media (max-width: 1100px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 900px) {
+      body { grid-template-columns: 1fr; }
+      .sidebar { height: auto; padding: 10px var(--s-4); flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+      .brand small { display: none; }
+      .nav { order: 3; width: 100%; flex-direction: row; overflow-x: auto; }
+      .nav a[aria-current="true"]::before { left: 6px; right: 6px; top: auto; bottom: 2px; width: auto; height: 3px; }
+      .side-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; }
+      .system { padding: 0; border: 0; background: none; }
+      #sysDetail, .theme-btn span { display: none; }
+      .content { padding: var(--s-4) var(--s-4) 40px; }
+      section { scroll-margin-top: 120px; }
+      .grid-2-1 { grid-template-columns: 1fr; }
+      input[type="search"] { width: 100%; }
+      .filters .grow { display: none; }
+    }
+    @media (max-width: 420px) {
+      .kpis { gap: var(--s-3); }
+      .card { padding: var(--s-4); }
+      .kpi .value { font-size: 28px; }
+      .kpi.hero .value { font-size: 44px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
 </head>
+
 <body>
 
-  <h2>🅿️ ParkSmart Dashboard <span class="muted"><span class="dot" id="liveDot"></span> <span id="liveText">waiting…</span></span></h2>
+  <!-- icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-p" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="M5 17h14v-5l-2-5H7l-2 5v5Z"/><path d="M5 12h14"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/></symbol>
+    <symbol id="i-sensor" viewBox="0 0 24 24"><path d="M12 20v-3"/><path d="M8.5 13.5a5 5 0 0 1 7 0"/><path d="M5.5 10.5a9 9 0 0 1 13 0"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></symbol>
+  </svg>
 
-  <div class="grid">
-    <div class="card">
-      <h3>Blockchain (Hardhat local)</h3>
-      <div class="row">
-        <div class="stat"><b>Latest Block</b><span id="block">-</span></div>
-        <div class="stat"><b>Total Records (on-chain)</b><span id="count">-</span></div>
-        <div class="stat"><b>Off-chain integrity</b><span id="integrity" class="muted">-</span></div>
+  <aside class="sidebar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#ffffff"/><path fill="#0b4fa3" fill-rule="evenodd" d="M17 12h19a14 14 0 0 1 0 28h-9v12H17Z M27 21v10h8a5 5 0 0 0 0-10Z"/><rect x="28.5" y="22.5" width="7" height="7" rx="1.2" fill="#f2b705"/></svg>
+      <div><span style="font-weight:800">Park</span><span style="font-weight:500">Smart</span><small>Lot A · tamper-evident</small></div>
+    </div>
+
+    <nav class="nav" aria-label="Dashboard sections">
+      <a href="#overview" aria-current="true"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
+      <a href="#parking"><svg class="i" aria-hidden="true"><use href="#i-p"/></svg>Parking slots</a>
+      <a href="#activity"><svg class="i" aria-hidden="true"><use href="#i-pulse"/></svg>Activity</a>
+      <a href="#history"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg>Records</a>
+    </nav>
+
+    <div class="side-foot">
+      <div class="system" id="system" role="status" aria-live="polite">
+        <b><span class="dot" id="sysDot"></span> <span id="sysText">Checking…</span></b>
+        <span id="sysDetail">Hardhat · MQTT</span>
       </div>
-      <div class="muted" style="margin-top:10px;">Contract: <span id="contractAddr" class="hash">-</span></div>
-      <div class="err" id="chainError"></div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Color theme: auto">
+        <svg class="i" aria-hidden="true"><use href="#i-auto"/></svg><span>Theme: Auto</span>
+      </button>
     </div>
+  </aside>
 
-    <div class="card">
-      <h3>Latest Sensor Reading (MQTT)</h3>
-      <div id="latestSensor" class="muted">Loading...</div>
-      <div class="muted" style="margin-top:10px;">
-        Updated at: <span id="latestUpdatedAt">-</span> · MQTT: <span id="mqttState">-</span>
+  <main class="main">
+    <div class="content">
+
+      <header class="page-head">
+        <div>
+          <h1>Parking overview</h1>
+          <p>Live sensor readings, hashed and stored on a local Hardhat chain.</p>
+        </div>
+        <span class="fresh" id="fresh">
+          <span class="dot" id="liveDot"></span>
+          <span id="liveText">Connecting…</span>
+        </span>
+      </header>
+
+      <!-- KPI row -->
+      <section id="overview" class="kpis" aria-label="Key figures">
+        <div class="card kpi hero">
+          <span class="label"><svg class="i" aria-hidden="true"><use href="#i-p"/></svg>Free now</span>
+          <span class="value"><span id="freeN">–</span> <small>/ <span id="totalN">–</span></small></span>
+          <div class="occ" aria-hidden="true"><span class="f" id="occFree"></span><span class="t" id="occTaken"></span></div>
+          <span class="sub" id="occText">Waiting for sensors…</span>
+        </div>
+        <div class="card kpi">
+          <span class="label"><svg class="i" aria-hidden="true"><use href="#i-car"/></svg>Taken now</span>
+          <span class="value" id="takenN">–</span>
+          <span class="sub" id="takenText">&nbsp;</span>
+        </div>
+        <div class="card kpi">
+          <span class="label"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Last reading</span>
+          <span class="value" id="lastSlot">–</span>
+          <span class="sub" id="lastText">No reading yet</span>
+        </div>
+        <div class="card kpi">
+          <span class="label"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Records verified</span>
+          <span class="value" id="integrity">–</span>
+          <span class="sub" id="integrityText">Checking on-chain hashes…</span>
+        </div>
+      </section>
+
+      <!-- Slot map + live feed -->
+      <div class="grid-2-1">
+        <section id="parking" class="card" aria-labelledby="slotsTitle">
+          <div class="card-head">
+            <div>
+              <h2 id="slotsTitle">Parking slots</h2>
+              <p>Select a slot to filter its records.</p>
+            </div>
+            <div class="legend">
+              <span><i class="key free"></i>Free</span>
+              <span><i class="key taken"></i>Taken</span>
+            </div>
+          </div>
+          <div class="slots" id="slots"></div>
+          <div class="err" id="sensorError" role="alert"></div>
+        </section>
+
+        <section class="card" aria-labelledby="feedTitle">
+          <div class="card-head">
+            <h2 id="feedTitle">Live feed</h2>
+            <p>MQTT: <span id="mqttState">–</span></p>
+          </div>
+          <ul class="feed" id="feed"><li class="empty">Waiting for the first reading…</li></ul>
+        </section>
       </div>
-      <div class="err" id="sensorError"></div>
-    </div>
-  </div>
 
-  <div class="grid">
-    <div class="card">
-      <h3>Parking Slots</h3>
-      <div class="muted">Free: <b id="freeN">0</b> · Taken: <b id="takenN">0</b></div>
-      <div class="slots" id="slots"></div>
-    </div>
+      <!-- Chart + blockchain -->
+      <div class="grid-2-1">
+        <section id="activity" class="card" aria-labelledby="chartTitle">
+          <div class="card-head">
+            <div>
+              <h2 id="chartTitle">Distance readings</h2>
+              <p>Last 20 readings, all slots. Below the line = car detected.</p>
+            </div>
+            <div class="legend">
+              <span><i class="key free"></i>Free</span>
+              <span><i class="key taken"></i>Taken</span>
+              <span><i class="key line"></i>Threshold</span>
+            </div>
+          </div>
+          <div class="chart-wrap" id="chartWrap">
+            <svg id="chart" role="img" aria-label="Distance readings over time. The live feed lists the same readings as text."></svg>
+            <div class="tooltip" id="tooltip" aria-hidden="true"></div>
+          </div>
+        </section>
 
-    <div class="card">
-      <h3>Distance (cm) — last 20 readings</h3>
-      <canvas id="chart"></canvas>
-      <div class="muted">Green = free, red = taken (all slots mixed)</div>
-    </div>
-  </div>
+        <section class="card" aria-labelledby="chainTitle">
+          <div class="card-head">
+            <h2 id="chainTitle">Blockchain</h2>
+            <span class="tag muted"><svg class="i" aria-hidden="true"><use href="#i-cube"/></svg>Hardhat local</span>
+          </div>
+          <dl class="kv">
+            <dt>Latest block</dt><dd id="block">–</dd>
+            <dt>Records on-chain</dt><dd id="count">–</dd>
+            <dt>Network</dt><dd>chainId 31337</dd>
+            <dt>Contract</dt><dd class="mono"><span id="contractAddr">–</span></dd>
+          </dl>
+          <p class="note">Only the SHA-256 hash of each reading is stored on-chain. The full record stays off-chain, and
+            “verified” means its recomputed hash still matches the chain.</p>
+          <div class="err" id="chainError" role="alert"></div>
+        </section>
+      </div>
 
-  <div class="card">
-    <h3>Stored Records (Blockchain)</h3>
-    <div class="toolbar muted">
-      <label>Slot filter:
-        <select id="filter"><option value="">All slots</option></select>
-      </label>
-      <span>Showing up to <span id="shownN">10</span> newest of the last 50 records</span>
+      <!-- Records -->
+      <section id="history" class="card" aria-labelledby="recordsTitle">
+        <div class="card-head">
+          <div>
+            <h2 id="recordsTitle">Stored records</h2>
+            <p>Newest <span class="num" id="scanN">50</span> on-chain records.</p>
+          </div>
+        </div>
+
+        <div class="filters" role="group" aria-label="Filter records">
+          <label>Slot
+            <select id="filter"><option value="">All slots</option></select>
+          </label>
+          <div class="seg" id="fStatus" role="group" aria-label="Status">
+            <button type="button" data-v="" aria-pressed="true">All</button>
+            <button type="button" data-v="free" aria-pressed="false">Free</button>
+            <button type="button" data-v="taken" aria-pressed="false">Taken</button>
+          </div>
+          <div class="seg" id="fIntegrity" role="group" aria-label="Integrity">
+            <button type="button" data-v="" aria-pressed="true">All</button>
+            <button type="button" data-v="ok" aria-pressed="false">Verified</button>
+            <button type="button" data-v="bad" aria-pressed="false">Tampered</button>
+          </div>
+          <input type="search" id="fSearch" placeholder="Search hash…" aria-label="Search by hash" autocomplete="off" spellcheck="false" />
+          <span class="grow"></span>
+          <label>Rows
+            <select id="fRows"><option>10</option><option>25</option><option>50</option></select>
+          </label>
+        </div>
+
+        <div class="result-bar">
+          <span>Showing <b id="shownN">0</b> of <b id="matchN">0</b> matching</span>
+          <button type="button" class="btn link" id="clearBtn" hidden>Clear filters</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="r" scope="col">#</th>
+                <th scope="col">Slot</th>
+                <th scope="col">Status</th>
+                <th scope="col">Hash (SHA-256)</th>
+                <th scope="col">Stored</th>
+                <th scope="col">Integrity</th>
+              </tr>
+            </thead>
+            <tbody id="records"></tbody>
+          </table>
+        </div>
+      </section>
+
     </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr><th>#</th><th>Slot</th><th>Hash (SHA-256)</th><th>Timestamp</th><th>Integrity</th></tr>
-        </thead>
-        <tbody id="records"></tbody>
-      </table>
-    </div>
-  </div>
+  </main>
 
   <script src="/ethers.js"></script>
   <script src="app.js"></script>
+
 </body>
 </html>
