@@ -24,45 +24,83 @@ detail (hashes, contract address, block numbers) moves lower and to the side (pr
 
 Phone width: KPIs go 2×2, every card stacks, the sidebar becomes a sticky top bar.
 
-## 3. Tokens
+## 3. Visual direction: wayfinding
 
-All values are CSS custom properties on `:root`. Dark mode is **its own set of steps**, not an
-automatic inversion. It follows `prefers-color-scheme`, and a sidebar toggle (Auto / Light / Dark,
-saved in `localStorage`) overrides it in both directions through `data-theme` on `<html>`.
+The dashboard borrows from parking-garage signage (wayfinding), so it reads as a parking system and
+not a generic admin panel. References: FAA AC 150/5360-12F (airport parking signing), the Rutgers
+exterior wayfinding manual, and parking dashboards on Dribbble. Signature elements:
+
+- **Sign panel**: the sidebar and the "Free now" counter are solid sign-blue panels, like the
+  overhead sign and the free-spaces counter at a garage entrance. Only one saturated block sits in
+  the content area, so it is the focal point.
+- **Condensed signage type**: headings, labels and numbers use Barlow Condensed in upper case; body
+  text uses Barlow; hashes use JetBrains Mono.
+- **Hazard stripe**: a yellow and black stripe under the page title.
+- **Painted bay line**: each slot tile carries its status color as a 5px stripe along the top.
+
+## 4. Brand
+
+Files in `public/brand/`: `logo.svg` (mark + wordmark), `logo-mark.svg` (icon), `logo-mark-inverse.svg`
+(white panel, for blue backgrounds); `public/favicon.svg` is the icon.
+
+The mark is a sign-blue rounded square with a white **P**. A yellow square sits in the counter of the
+P: a hashed record "parked" on the chain, so one shape says parking, IoT and blockchain. The wordmark
+is **PARK** (800) + **SMART** (500) in Barlow Condensed. Keep clear space of a quarter of the mark's
+width around it; do not recolor the block or put the blue mark on a blue background (use the inverse).
+
+## 5. Tokens
+
+All values are CSS custom properties on `:root`. Dark mode is **its own set of steps** ("asphalt at
+night, lit signs"), not an automatic inversion. It follows `prefers-color-scheme`, and a sidebar
+toggle (Auto / Light / Dark, saved in `localStorage`) overrides it through `data-theme` on `<html>`.
 
 - **Spacing**: 4px base (`--s-1` 4 … `--s-8` 32). Card padding 20, grid gap 16.
-- **Type**: system UI stack with Inter when available. Scale 12 / 13 / 14 (body) / 16 / 20 / 28 (KPI) / 36 (hero).
-  `tabular-nums` only where numbers align vertically (table, axis, KPI values).
-- **Radius**: 6 (controls), 10 (cards), 999 (pills). **Elevation**: hairline borders, no heavy shadows.
-- **Motion**: 150–200 ms; all transitions and the change-highlight turn off under `prefers-reduced-motion`.
+- **Type**: `--sign-font` Barlow Condensed (labels, headings, numbers), `--font` Barlow (body), `--mono`
+  JetBrains Mono. Scale 12 / 13 / 14 (body) / 16 / 20 / 32 (KPI) / 56 (hero counter).
+- **Radius**: 3 (controls), 5 (cards, tiles): signs are near-square. **Elevation**: hairline borders only.
+- **Motion**: 150–200 ms; all transitions and the change highlight turn off under `prefers-reduced-motion`.
 
 ### Color roles
 
-Brand, semantic state and data colors are kept separate so none impersonates another.
+Brand, slot state and integrity colors are kept separate so none impersonates another.
 
 | Role | Light | Dark | Notes |
 |---|---|---|---|
-| Brand / interactive | `#1b64be` | `#5b9cf0` | Blue: the international "P" parking-sign color. Used for nav, focus, links, buttons. |
-| Free (mark) | `#16a34a` | `#1b9e4f` | Icon: check-in-P. Label "Free". |
-| Taken (mark) | `#6359b8` | `#8a84c8` | Icon: car. Label "Taken". Deliberately **not red**. |
-| Warning | `#b45309` | `#f5b545` | Stale data, partly online. |
-| Critical | `#b42318` | `#f2706a` | Reserved for tampered records and offline. Never used for a normal state. |
-| Page / surface | `#f5f7fa` / `#ffffff` | `#0e1116` / `#161a21` | |
-| Text primary / secondary / tertiary | `#141a22` / `#475467` / `#667085` | `#e8ebf0` / `#aab2bf` / `#8b94a3` | All ≥ 4.5:1 on their surface. |
+| Sign / brand | `#0b4fa3` | `#1659b5` panel, `#5d9ae8` text | The "P" sign blue. Sidebar, hero counter, focus, links. |
+| Free | tile `#eaf1fb`, line `#0b4fa3`, text `#0b4fa3` | tile `#16253a`, line `#5d9ae8`, text `#a9c9f3` | Icon: check. Label "Free". |
+| Taken | tile `#f6f2e6`, line `#f2b705`, text `#45484e` | tile `#242219`, line `#f5c430`, text `#c9c6bd` | Icon: car. Label "Taken". Signal yellow, deliberately **not red**. |
+| Verified / healthy | `#166b3a` on `#e5f4ea` | `#6fd496` on `#12291c` | Integrity and system status only, never slot state. |
+| Warning | `#a85a04` | `#f5a545` | Stale data, partly online. |
+| Critical | `#a81f17` | `#f2706a` | Tampered records and offline only. |
+| Page / surface | `#efede8` / `#ffffff` (concrete) | `#111316` / `#1a1d21` (asphalt) | |
+| Text primary / secondary / tertiary | `#15171a` / `#45484e` / `#5f6268` | `#eceae5` / `#b4b2ac` / `#8f8d88` | |
 
-**Why taken is violet rather than red:** red/green is the pair most often confused under color-vision
-deficiency, and on an operations dashboard red means "something is wrong". An occupied slot is
-normal, not an error. Red stays free to mean *tampered* or *offline*.
+**Why blue and yellow:** blue is what "P" means on a road sign, and yellow is the road-marking color
+for caution. The pair stays distinct under the common color-vision deficiencies (deutan, protan),
+unlike red and green. Red stays free to mean *tampered* or *offline*.
 
-**Validation** (dataviz `validate_palette.js`, free + taken as a 2-slot set):
+### Slot tiles: calm by design
 
-- Light, surface `#ffffff`, `#16a34a,#6359b8`: ALL PASS. CVD ΔE 25.1 (deutan), normal-vision ΔE 31.0, both ≥ 3:1.
-- Dark, surface `#161a21`, `#1b9e4f,#8a84c8`: ALL PASS. CVD ΔE 16.5 (deutan), normal-vision ΔE 24.3, both ≥ 3:1.
+A first version filled every tile with solid blue or solid yellow. Their luminance is 0.08 against
+0.62, so a mixed row of tiles flickered like a checkerboard: visual overload on the most-looked-at
+part of the page. Tiles now use pale fills of near-equal luminance (0.87 free, 0.89 taken) and carry
+the status color only in the top bay line. Free slots get colored status text and taken slots get
+gray, because free space is what a driver looks for. Each tile: slot ID (26px condensed), status
+(icon + word), then a divided footer with the sensor distance (left) and reading age (right,
+compact "39s", full time on hover). Ten bays always lay out 5 × 2, or 2 × 5 in a narrow card, never
+with an orphan row.
 
-Color is never the only signal. Slots carry an icon and a text label, chart points differ in
-shape (free = circle, taken = square), and integrity states carry ✓ / ⚠ with words.
+### Contrast audit (WCAG 2.2 AA, Stark-style)
 
-## 4. Live data rules
+Checked every text/background pair (≥ 4.5:1) and graphic mark (≥ 3:1) in both modes.
+
+- Fixed: tertiary text on the page background was 4.43:1; now 5.23:1.
+- Slot tiles: 4.66–15.8:1 for all text in both modes.
+- Chart: taken points are yellow with a `#a77d00` ring (3.77:1) because yellow alone is 1.56:1 on white.
+- Known exception: the yellow bay line on a taken tile is 1.62:1. It is decorative; the label and
+  icon carry the meaning.
+
+## 6. Live data rules
 
 - **Freshness is always visible.** The header pill shows "Live · updated 3s ago", taken from the
   reading's arrival time rather than the render time. After 10 s it turns amber ("No data for 42s"),
@@ -75,7 +113,7 @@ shape (free = circle, taken = square), and integrity states carry ✓ / ⚠ with
 - **Announce state, not ticks.** Only the system status is an `aria-live` region; counters and
   timers are not, so screen readers are not spammed every 3 s.
 
-## 5. Filtering (records table)
+## 7. Filtering (records table)
 
 - One filter row directly above the table: **Slot** (select, with counts), **Status** (All / Free / Taken),
   **Integrity** (All / Verified / Tampered), **Search** (hash prefix), **Rows** (10 / 25 / 50).
@@ -86,7 +124,7 @@ shape (free = circle, taken = square), and integrity states carry ✓ / ⚠ with
 - Filtering never repaints colors: a slot keeps its color whatever is filtered.
 - Empty result: "No records match these filters", with a Clear button.
 
-## 6. Table rules
+## 8. Table rules
 
 - `#` is right-aligned with tabular numbers. The hash is monospace, shortened to `abcd1234…89ef`, with the
   full value in `title` and a Copy button.
@@ -95,7 +133,7 @@ shape (free = circle, taken = square), and integrity states carry ✓ / ⚠ with
 - Status comes from the off-chain record (served by `/verify`). Only the hash is on-chain, which is
   what the integrity column checks.
 
-## 7. Chart rules
+## 9. Chart rules
 
 - **Form**: a scatter of the last 20 readings over time. The old line connected readings from
   *different* slots, which implied a trend that does not exist, so it was dropped.
@@ -105,7 +143,7 @@ shape (free = circle, taken = square), and integrity states carry ✓ / ⚠ with
   with the value: "68 cm · A-03 taken · 12:01:03".
 - Legend above the plot. The live feed beside it is the text alternative.
 
-## 8. Accessibility checklist
+## 10. Accessibility checklist
 
 Visible focus rings on every control; all actions reachable by keyboard (slot tiles are buttons);
 touch targets ≥ 32px; `prefers-reduced-motion` and `prefers-color-scheme` respected; text contrast
