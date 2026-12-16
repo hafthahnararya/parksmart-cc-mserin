@@ -61,6 +61,17 @@
     const h = Math.floor(m / 60);
     return h < 24 ? h + "h ago" : Math.floor(h / 24) + "d ago";
   }
+  // Compact form for tight spaces (slot tiles): "now", "39s", "4m", "2h".
+  function agoShort(ms) {
+    if (!Number.isFinite(ms)) return "-";
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 5) return "now";
+    if (s < 60) return s + "s";
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + "m";
+    const h = Math.floor(m / 60);
+    return h < 24 ? h + "h" : Math.floor(h / 24) + "d";
+  }
   // Elements with data-ts get their relative time re-written every second.
   function timeEl(tag, ts, cls) {
     const e = mk(tag, ago(Date.now() - ts), cls);
@@ -175,7 +186,13 @@
         el.dataset.slot = s.slotId;
         el.appendChild(mk("span", s.slotId, "sid"));
         el.appendChild(mk("span", null, "st"));
-        el.appendChild(mk("span", null, "ago"));
+        const meta = mk("span", null, "meta");
+        const dist = mk("span", null, "dist"); dist.title = "Distance measured by the slot sensor";
+        dist.append(icon("sensor"), mk("b"));
+        const when = mk("span", null, "when");
+        when.append(icon("clock"), mk("b"));
+        meta.append(dist, when);
+        el.appendChild(meta);
         el.addEventListener("click", () => setFilter({ slot: filters.slot === s.slotId ? "" : s.slotId }));
         box.appendChild(el);
       }
@@ -192,11 +209,16 @@
         }
         prevStatus.set(s.slotId, s.status);
       }
-      const agoEl = el.querySelector(".ago");
       const ts = Date.parse(s.timestamp);
-      agoEl.textContent = (s.distanceCm === null ? "" : s.distanceCm + " cm · ") + ago(Date.now() - ts);
-      agoEl.dataset.ts = String(ts);
-      agoEl.dataset.prefix = s.distanceCm === null ? "" : s.distanceCm + " cm · ";
+      const distEl = el.querySelector(".dist");
+      distEl.hidden = s.distanceCm === null;
+      distEl.querySelector("b").textContent = s.distanceCm === null ? "" : s.distanceCm + " cm";
+      const whenEl = el.querySelector(".when");
+      const whenB = whenEl.querySelector("b");
+      whenB.textContent = agoShort(Date.now() - ts);
+      whenB.dataset.ts = String(ts);
+      whenB.dataset.fmt = "short";
+      whenEl.title = "Last reading " + fmtDate(ts);
       el.setAttribute("aria-pressed", filters.slot === s.slotId ? "true" : "false");
       el.setAttribute("aria-label", s.slotId + ", " + statusLabel(s.status) + (filters.slot === s.slotId ? ", filtering records" : ", select to filter records"));
     });
@@ -611,7 +633,7 @@
     const now = Date.now();
     document.querySelectorAll("[data-ts]").forEach((e) => {
       const ts = Number(e.dataset.ts);
-      if (Number.isFinite(ts)) e.textContent = (e.dataset.prefix || "") + ago(now - ts);
+      if (Number.isFinite(ts)) e.textContent = e.dataset.fmt === "short" ? agoShort(now - ts) : (e.dataset.prefix || "") + ago(now - ts);
     });
     renderFreshness();
     renderSystem();
