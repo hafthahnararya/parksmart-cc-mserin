@@ -7,9 +7,6 @@ The verifier recomputes the hashes and flags any record that was edited after sa
 
 Verification proves a record was not changed after saving. It does not prove the sensor read the slot correctly.
 
-**Full technical documentation** (architecture diagram, data structures, implementation stages 1-6, test cases):
-[docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
-
 ## Data flow
 
     sensor.js ──MQTT──► parksmart/ata2026/#

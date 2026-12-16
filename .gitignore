@@ -4,3 +4,9 @@ cache/
 data/records.json
 .env
 data/records.backup-*.json
+
+# Pitch, report and design files stay local
+docs/
+ps/
+/*.png
+/parksmart-design-system.html
