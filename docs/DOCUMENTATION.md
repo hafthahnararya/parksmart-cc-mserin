@@ -42,6 +42,11 @@ saved. It does not prove the sensor read the spot correctly in the first place.
 
 ## 2. System architecture
 
+![ParkSmart system architecture](images/architecture.png)
+
+Source: [`images/architecture.svg`](images/architecture.svg) (the PNG is the same diagram at 2x, for slides).
+The same flow as a Mermaid chart, which GitHub renders from text:
+
 ```mermaid
 flowchart LR
   subgraph IoT["IoT layer (simulated)"]
