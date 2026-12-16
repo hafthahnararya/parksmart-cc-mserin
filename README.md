@@ -92,6 +92,7 @@ Written so someone without a tech background can read it.
 - Latest sensor message, explained in one sentence
 - Tamper-proof log (on-chain records) and the change check (off-chain record vs on-chain hash)
 - Technical details (MQTT topic, contract, block) are folded away at the bottom
+- Light / dark theme button (top right); the first visit follows the system setting, then the choice is remembered
 
 ## Verify and demo tampering
     node tools/verifyCountAndLast.js   # count + last on-chain record

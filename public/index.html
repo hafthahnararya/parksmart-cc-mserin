@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ParkSmart Dashboard</title>
+  <script>
+    // Set the theme before the page paints: the saved choice, else the system setting
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("parksmart-theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -35,8 +44,8 @@
       --r-sm: 3px; --r: 5px;
       --stripe: repeating-linear-gradient(-45deg, #ffc72c 0 10px, #15171a 10px 20px);
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
+    /* Dark theme: chosen with the theme button, or the system setting on first visit (see the script in <head>) */
+    :root[data-theme="dark"] {
         color-scheme: dark;
         --page: #111316; --surface: #1a1d21; --sunken: #15181b; --hover: #23272c;
         --border: #2c3036; --border-2: #41464e;
@@ -48,7 +57,6 @@
         --warn: #f5a545; --warn-ink: #f5a545; --warn-bg: #33250f; --warn-bd: #6b4a14;
         --crit: #f2706a; --crit-ink: #f2706a; --crit-bg: #3a1716; --crit-bd: #6e2a26;
         --grid: #2a2e34; --chart-line: #5d9ae8; --chart-fill: rgba(93, 154, 232, .14);
-      }
     }
 
     * { box-sizing: border-box; }
@@ -89,6 +97,8 @@
     .top p { margin: 2px 0 0; color: var(--text-3); font-size: 13px; }
     .pills { display: flex; gap: 8px; flex-wrap: wrap; }
     .pill { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px; border-radius: var(--r-sm); font-family: var(--sign-font); font-size: 15px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); }
+    .theme-btn { cursor: pointer; } .theme-btn:hover { border-color: var(--brand); color: var(--text); }
+    .theme-btn svg { width: 16px; height: 16px; flex: none; }
     .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
     .pill.live { background: var(--ok-bg); border-color: var(--ok-bd); color: var(--ok-ink); } .pill.live i { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
     .pill.down { background: var(--crit-bg); border-color: var(--crit-bd); color: var(--crit-ink); } .pill.down i { background: var(--crit); }
@@ -308,6 +318,10 @@
         <span class="pill" id="livePill" title="Are the parking sensors sending updates?"><i></i><span id="liveText">Connecting to sensors…</span></span>
         <span class="pill hidden" id="chainPill" title="The tamper-proof log (blockchain) could not be reached"><i></i>Tamper-proof log offline</span>
         <span class="pill down hidden" id="tamperPill"><i></i><span id="tamperText">Record changed</span></span>
+        <button type="button" class="pill theme-btn" id="themeBtn" aria-pressed="false" title="Switch between light and dark theme">
+          <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+          <span id="themeText">Dark theme</span>
+        </button>
       </div>
     </div>
 
